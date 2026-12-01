@@ -1,0 +1,882 @@
+# Vista de ControlLibro hecha con CustomTkinter
+from datetime import datetime
+from pathlib import Path
+import customtkinter as ctk
+from PIL import Image
+
+# Carpeta donde están las imágenes
+carpeta_actual = Path(__file__).resolve().parent
+if (carpeta_actual / "assets").exists():
+    CARPETA_IMAGENES = carpeta_actual / "assets"
+else:
+    CARPETA_IMAGENES = carpeta_actual.parent / "assets"
+
+# Colores que se usan en toda la aplicación
+AZUL = "#4D58B9"
+AZUL_HOVER_BARRA = "#5F6AC4"
+AZUL_CLARO = "#5B9BD5"
+AZUL_CLARO_HOVER = "#4A89C4"
+GRIS = "#D9D9D9"
+LILA = "#949FCF"
+FONDO = "#FDFDFD"
+TEXTO = "#111111"
+BORDE_BOTON = "#8C7A5B"
+FORMATO_FECHA = "%d/%m/%Y"
+
+# Las 4 tarjetas de la pantalla principal:
+# (nombre interno, título, descripción, imagen)
+TARJETAS = [
+    ("libros", "Libros", "Pantalla para gestionar los libros en posesión", "biblio.jpg"),
+    ("bibliotecarios", "Bibliotecarios", "Página para gestionar bibliotecarios y sus turnos", "bibliotecarios.jpg"),
+    ("alumnos", "Alumnos", "Pantalla para gestionar los alumnos registrados en la biblioteca", "alumnos.jpeg"),
+    ("prestamos", "Préstamos", "Pantalla para gestionar préstamos y devoluciones de libros", "prestamos.jpg"),
+]
+
+# Los pasos que se muestran en el tutorial
+PASOS_TUTORIAL = [
+    (
+        "1. Elige una sección",
+        "Desde la pantalla principal o el menú inferior entra a Libros, Bibliotecarios, Alumnos o Préstamos.",
+    ),
+    (
+        "2. Consulta o busca los datos",
+        "Cada sección muestra su lista de registros. Usa el buscador para filtrarla mientras escribes.",
+    ),
+    (
+        "3. Agrega, edita o elimina",
+        "Usa + para agregar, ✎ para editar un registro y 🗑 para elegir los registros que quieres eliminar.",
+    ),
+    (
+        "4. Revisa el resultado",
+        "Al terminar verás una alerta de éxito o de error. En el error, 'Ver información' explica qué pasó.",
+    ),
+]
+
+def crear_fuente(nombre, tamano, peso="normal", subrayado=False):
+    # Sirve para no repetir CTkFont en cada texto
+    return ctk.CTkFont(family=nombre, size=tamano, weight=peso, underline=subrayado)
+
+
+class ControlLibroView:
+    def __init__(self, ventana):
+        self.ventana = ventana
+        self.controlador = None
+        self.seccion_actual = None
+        self.vista_anterior = None
+        self.imagenes = []  
+
+        ventana.resizable(True, True)
+        ventana.title("controlLibro")
+        ventana.configure(fg_color=FONDO)
+        ventana.after(0, self.maximizar_ventana)
+
+        self.crear_barras()
+
+        # Aquí se dibuja cada pantalla
+        self.contenedor_vista = ctk.CTkFrame(
+            self.ventana, fg_color=FONDO, corner_radius=0, border_width=0
+        )
+        self.contenedor_vista.pack(side="top", fill="both", expand=True)
+
+    def enlazar_controlador(self, controlador):
+        self.controlador = controlador
+
+    def maximizar_ventana(self):
+        # En Windows se usa "zoomed", en Linux "-zoomed"
+        try:
+            self.ventana.state("zoomed")
+        except Exception:
+            try:
+                self.ventana.attributes("-zoomed", True)
+            except Exception:
+                pass
+
+    # BARRAS SUPERIOR E INFERIOR
+    def crear_barras(self):
+        # Barra de abajo
+        self.frame_inferior = ctk.CTkFrame(
+            self.ventana, height=60, fg_color=AZUL, corner_radius=0, border_width=0
+        )
+        self.frame_inferior.pack(side="bottom", fill="x")
+        self.frame_inferior.pack_propagate(False)
+
+        # Barra de arriba
+        self.frame_superior = ctk.CTkFrame(
+            self.ventana, height=90, fg_color=AZUL, corner_radius=0
+        )
+        self.frame_superior.pack(side="top", fill="x")
+        self.frame_superior.pack_propagate(False)
+
+        # Intentamos cargar el logo. si no existe, ponemos texto
+        try:
+            logo = Image.open(CARPETA_IMAGENES / "logo_controllibro.png")
+            self.logo_ctk = ctk.CTkImage(light_image=logo, size=(136, 80))
+            texto_logo = ""
+        except Exception:
+            self.logo_ctk = None
+            texto_logo = "ControlLibro"
+
+        self.boton_logo = ctk.CTkButton(
+            self.frame_superior,
+            image=self.logo_ctk,
+            text=texto_logo,
+            fg_color="transparent",
+            hover=False,
+            text_color="#FFFFFF",
+            font=crear_fuente("Roboto Mono", 20, "bold"),
+            command=lambda: self.controlador.ir_inicio(),
+        )
+        self.boton_logo.pack(side="left", padx=20, pady=5)
+
+        # Espacios donde se ponen el usuario, el menú y el cierre de sesión
+        self.zona_usuario = ctk.CTkFrame(self.frame_superior, fg_color="transparent")
+        self.zona_usuario.pack(side="right", padx=24)
+
+        self.zona_nav = ctk.CTkFrame(self.frame_inferior, fg_color="transparent")
+        self.zona_nav.pack(side="left", padx=24)
+
+        self.zona_sesion = ctk.CTkFrame(self.frame_inferior, fg_color="transparent")
+        self.zona_sesion.pack(side="right", padx=24)
+
+    def actualizar_marco(self):
+        # Borramos lo que había en las barras para dibujarlo de nuevo
+        for zona in (self.zona_usuario, self.zona_nav, self.zona_sesion):
+            for widget in zona.winfo_children():
+                widget.destroy()
+
+        usuario = None
+        if self.controlador:
+            usuario = self.controlador.usuario_activo
+
+        # Nombre del usuario
+        if usuario:
+            ctk.CTkLabel(
+                self.zona_usuario,
+                text=usuario["nombre"],
+                font=crear_fuente("Montserrat", 14),
+                text_color="#FFFFFF",
+            ).pack(side="left", padx=(0, 12))
+
+        # Botón de ayuda
+        ctk.CTkButton(
+            self.zona_usuario,
+            text="?",
+            width=32,
+            height=32,
+            corner_radius=16,
+            fg_color="#FFFFFF",
+            hover_color="#E5E7EB",
+            text_color=AZUL,
+            font=crear_fuente("Roboto Mono", 16, "bold"),
+            command=self.mostrar_tutorial,
+        ).pack(side="left")
+
+        # Si no hay sesión iniciada, no mostramos más
+        if not usuario:
+            return
+
+        # Botones del menú de abajo (todos menos la sección donde ya estamos)
+        modulos = self.controlador.modulos
+        if self.seccion_actual in modulos or self.seccion_actual == "tutorial":
+            for clave in modulos:
+                if clave == self.seccion_actual:
+                    continue
+                ctk.CTkButton(
+                    self.zona_nav,
+                    text=modulos[clave]["etiqueta"],
+                    width=80,
+                    fg_color="transparent",
+                    hover_color=AZUL_HOVER_BARRA,
+                    text_color="#FFFFFF",
+                    font=crear_fuente("Montserrat", 14),
+                    command=lambda c=clave: self.mostrar_lista(c),
+                ).pack(side="left", padx=4)
+
+        # Botón de cerrar sesión
+        ctk.CTkButton(
+            self.zona_sesion,
+            text="Cerrar sesión",
+            width=110,
+            fg_color="transparent",
+            hover_color=AZUL_HOVER_BARRA,
+            text_color="#FFFFFF",
+            font=crear_fuente("Montserrat", 14, "bold", subrayado=True),
+            command=lambda: self.controlador.cerrar_sesion(),
+        ).pack(side="right")
+
+    # FUNCIONES DE AYUDA
+    def limpiar_vista(self):
+        # Borra todo lo que hay en la pantalla actual
+        for widget in self.contenedor_vista.winfo_children():
+            widget.destroy()
+
+    def preparar_pantalla(self, seccion=None, recordar=None):
+        self.limpiar_vista()
+        self.seccion_actual = seccion
+        if recordar:
+            self.vista_anterior = recordar
+        self.actualizar_marco()
+
+    def boton_blanco(self, padre, texto, comando, ancho=110):
+        return ctk.CTkButton(
+            padre,
+            text=texto,
+            width=ancho,
+            height=32,
+            fg_color="#FFFFFF",
+            hover_color="#E5E7EB",
+            text_color=TEXTO,
+            border_width=1,
+            border_color=BORDE_BOTON,
+            corner_radius=16,
+            font=crear_fuente("Montserrat", 13),
+            command=comando,
+        )
+
+    def boton_azul(self, padre, texto, comando, ancho=110):
+        return ctk.CTkButton(
+            padre,
+            text=texto,
+            width=ancho,
+            height=32,
+            fg_color=AZUL_CLARO,
+            hover_color=AZUL_CLARO_HOVER,
+            text_color="#FFFFFF",
+            corner_radius=16,
+            font=crear_fuente("Montserrat", 13, "bold"),
+            command=comando,
+        )
+
+    def poner_titulo(self, texto):
+        ctk.CTkLabel(
+            self.contenedor_vista,
+            text=texto,
+            font=crear_fuente("Roboto Mono", 28, "bold"),
+            text_color=TEXTO,
+        ).pack(side="top", pady=(18, 12))
+
+    def crear_panel(self, margen=80):
+        panel = ctk.CTkFrame(
+            self.contenedor_vista,
+            fg_color=GRIS,
+            border_width=1,
+            border_color=AZUL,
+            corner_radius=4,
+        )
+        panel.pack(side="top", fill="both", expand=True, padx=margen, pady=(0, 20))
+        return panel
+
+    def hacer_clicable(self, widget, comando):
+        # Hace que el widget y todo lo que tiene dentro responda al clic
+        widget.bind("<Button-1>", lambda evento: comando(), add="+")
+        try:
+            widget.configure(cursor="hand2")
+        except Exception:
+            pass
+        for hijo in widget.winfo_children():
+            self.hacer_clicable(hijo, comando)
+
+    # VENTANA DE ALERTA (ÉXITO O ERROR)
+    def mostrar_alerta(self, exito, mensaje=None, detalle=None, al_cerrar=None):
+        ventana_alerta = ctk.CTkToplevel(self.ventana)
+        if exito:
+            ventana_alerta.title("Éxito")
+        else:
+            ventana_alerta.title("Error")
+        ventana_alerta.configure(fg_color=FONDO)
+        ventana_alerta.resizable(False, False)
+
+        # La centramos respecto a la ventana principal
+        ancho = 480
+        alto = 250
+        self.ventana.update_idletasks()
+        x = self.ventana.winfo_rootx() + (self.ventana.winfo_width() - ancho) // 2
+        y = self.ventana.winfo_rooty() + (self.ventana.winfo_height() - alto) // 2
+        ventana_alerta.geometry(f"{ancho}x{alto}+{x}+{y}")
+        ventana_alerta.transient(self.ventana)
+
+        def cerrar():
+            try:
+                ventana_alerta.grab_release()
+            except Exception:
+                pass
+            ventana_alerta.destroy()
+            if al_cerrar:
+                al_cerrar()
+
+        # Si cierran con la X, hace lo mismo que el botón Continuar
+        ventana_alerta.protocol("WM_DELETE_WINDOW", cerrar)
+
+        tarjeta = ctk.CTkFrame(
+            ventana_alerta, fg_color=GRIS, border_width=1, border_color=AZUL, corner_radius=4
+        )
+        tarjeta.pack(fill="both", expand=True, padx=16, pady=16)
+
+        self.boton_azul(tarjeta, "Continuar", cerrar, 130).pack(side="bottom", pady=(0, 20))
+
+        fila = ctk.CTkFrame(tarjeta, fg_color="transparent")
+        fila.pack(side="top", pady=(28, 6))
+
+        # Círculo verde si salió bien, rojo si hubo error
+        if exito:
+            color_circulo = "#16A34A"
+        else:
+            color_circulo = "#DC2626"
+        ctk.CTkLabel(
+            fila,
+            text="●",
+            font=crear_fuente("Montserrat", 18),
+            text_color=color_circulo,
+        ).pack(side="left", padx=(0, 8))
+
+        # Si no nos dan un mensaje, usamos uno por defecto
+        if mensaje is None:
+            if exito:
+                mensaje = "Acción realizada con éxito"
+            else:
+                mensaje = "No se pudo realizar la acción"
+        ctk.CTkLabel(
+            fila,
+            text=mensaje,
+            font=crear_fuente("Montserrat", 16, "bold"),
+            text_color=TEXTO,
+        ).pack(side="left")
+
+        # En los errores, mostramos un botón para ver más información
+        if not exito and detalle:
+            texto_detalle = ctk.CTkLabel(
+                tarjeta,
+                text=detalle,
+                wraplength=400,
+                justify="center",
+                font=crear_fuente("Montserrat", 12),
+                text_color="#333333",
+            )
+
+            def mostrar_ocultar_detalle():
+                if texto_detalle.winfo_ismapped():
+                    texto_detalle.pack_forget()
+                else:
+                    texto_detalle.pack(side="top", pady=(0, 8))
+
+            ctk.CTkButton(
+                tarjeta,
+                text="Ver información",
+                height=20,
+                fg_color="transparent",
+                hover=False,
+                text_color=AZUL,
+                font=crear_fuente("Montserrat", 12, subrayado=True),
+                command=mostrar_ocultar_detalle,
+            ).pack(side="top")
+
+        def tomar_foco():
+            # Bloquea la ventana de atrás hasta cerrar la alerta
+            try:
+                ventana_alerta.lift()
+                ventana_alerta.focus_force()
+                ventana_alerta.grab_set()
+            except Exception:
+                pass
+
+        ventana_alerta.after(150, tomar_foco)
+
+    # PANTALLA: INICIO DE SESIÓN
+    def mostrar_login(self):
+        self.preparar_pantalla(None, recordar=self.mostrar_login)
+
+        tarjeta_login = ctk.CTkFrame(
+            self.contenedor_vista,
+            width=490,
+            height=490,
+            fg_color=GRIS,
+            border_width=1,
+            border_color=AZUL,
+            corner_radius=6,
+        )
+        tarjeta_login.pack(expand=True)
+        tarjeta_login.pack_propagate(False)
+
+        # Cuadro redondeado con el título
+        cuadro_titulo = ctk.CTkFrame(
+            tarjeta_login,
+            width=350,
+            height=60,
+            fg_color=GRIS,
+            border_width=2,
+            border_color=AZUL,
+            corner_radius=100,
+        )
+        cuadro_titulo.pack(side="top", pady=(42, 24))
+        cuadro_titulo.pack_propagate(False)
+        ctk.CTkLabel(
+            cuadro_titulo,
+            text="INICIAR SESION",
+            font=crear_fuente("Roboto Mono", 25),
+            text_color=TEXTO,
+        ).pack(expand=True)
+
+        fuente_etiqueta = crear_fuente("Montserrat", 16)
+        fuente_entrada = crear_fuente("Montserrat", 15)
+
+        # Campo de usuario
+        ctk.CTkLabel(
+            tarjeta_login, text="usuario", font=fuente_etiqueta, text_color=TEXTO
+        ).pack(side="top", pady=(0, 6))
+        self.entrada_usuario = ctk.CTkEntry(
+            tarjeta_login,
+            width=310,
+            height=42,
+            fg_color=LILA,
+            text_color=TEXTO,
+            border_width=1,
+            border_color=AZUL,
+            corner_radius=16,
+            font=fuente_entrada,
+        )
+        self.entrada_usuario.pack(side="top", pady=(0, 18))
+
+        # Campo de contraseña (show="*" oculta lo que se escribe)
+        ctk.CTkLabel(
+            tarjeta_login, text="contraseña", font=fuente_etiqueta, text_color=TEXTO
+        ).pack(side="top", pady=(0, 6))
+        self.entrada_contrasena = ctk.CTkEntry(
+            tarjeta_login,
+            width=310,
+            height=42,
+            fg_color=LILA,
+            text_color=TEXTO,
+            border_width=1,
+            border_color=AZUL,
+            corner_radius=16,
+            font=fuente_entrada,
+            show="*",
+        )
+        self.entrada_contrasena.pack(side="top", pady=(0, 6))
+
+        ctk.CTkLabel(
+            tarjeta_login,
+            text="Respeta las mayúsculas y evita espacios al inicio o al final.",
+            font=crear_fuente("Roboto Mono", 10),
+            text_color="#222121",
+        ).pack(side="top", pady=(0, 22))
+
+        def intentar_ingresar():
+            usuario = self.entrada_usuario.get()
+            contrasena = self.entrada_contrasena.get()
+            self.controlador.iniciar_sesion(usuario, contrasena)
+
+        self.boton_ingresar = ctk.CTkButton(
+            tarjeta_login,
+            text="ingresar",
+            width=165,
+            height=34,
+            fg_color=AZUL_CLARO,
+            hover_color=AZUL_CLARO_HOVER,
+            text_color="#FFFFFF",
+            border_width=1,
+            border_color=AZUL,
+            corner_radius=14,
+            font=crear_fuente("Roboto Mono", 14, "bold"),
+            command=intentar_ingresar,
+        )
+        self.boton_ingresar.pack(side="top")
+
+        # Con Enter también se inicia sesión
+        self.entrada_usuario.bind("<Return>", lambda evento: intentar_ingresar())
+        self.entrada_contrasena.bind("<Return>", lambda evento: intentar_ingresar())
+        self.entrada_usuario.focus()
+
+    # PANTALLA: PRINCIPAL
+    def mostrar_principal(self):
+        self.preparar_pantalla(None, recordar=self.mostrar_principal)
+
+        usuario = self.controlador.usuario_activo
+        if usuario:
+            nombre = usuario["nombre"]
+        else:
+            nombre = ""
+
+        ctk.CTkLabel(
+            self.contenedor_vista,
+            text=f"Bienvenido {nombre}...",
+            font=("Roboto Mono", 36, "bold"),
+            text_color=TEXTO,
+        ).pack(side="top", pady=(10, 25))
+
+        self.boton_ver_tutorial = self.boton_blanco(
+            self.contenedor_vista, "Ver tutorial", self.mostrar_tutorial, 130
+        )
+        self.boton_ver_tutorial.pack(side="bottom", anchor="w", padx=24, pady=16)
+
+        # Cuadrícula con las 4 tarjetas
+        cuadricula = ctk.CTkFrame(self.contenedor_vista, fg_color=FONDO)
+        cuadricula.pack(fill="both", expand=True)
+        cuadricula.grid_rowconfigure(0, weight=1)
+        for columna in range(len(TARJETAS)):
+            cuadricula.grid_columnconfigure(columna, weight=1, uniform="tarjeta")
+
+        self.imagenes = []
+        columna = 0
+        for clave, titulo, descripcion, archivo in TARJETAS:
+            tarjeta = ctk.CTkFrame(
+                cuadricula, fg_color=AZUL_CLARO, corner_radius=12, border_width=0
+            )
+            tarjeta.grid(row=0, column=columna, sticky="nsew", padx=10, pady=10)
+            columna = columna + 1
+
+            # Imagen de la tarjeta (si falla, ponemos un cuadro gris)
+            try:
+                imagen_pil = Image.open(CARPETA_IMAGENES / archivo)
+                imagen = ctk.CTkImage(light_image=imagen_pil, dark_image=imagen_pil, size=(270, 160))
+                self.imagenes.append(imagen)
+                ctk.CTkLabel(tarjeta, image=imagen, text="", corner_radius=8).pack(
+                    pady=(16, 12), padx=14
+                )
+            except Exception:
+                cuadro_gris = ctk.CTkFrame(
+                    tarjeta, width=270, height=160, fg_color="#CBD5E1", corner_radius=8
+                )
+                cuadro_gris.pack(pady=(16, 12), padx=14)
+                cuadro_gris.pack_propagate(False)
+
+            ctk.CTkLabel(
+                tarjeta,
+                text=titulo,
+                font=("Montserrat", 25, "bold"),
+                text_color="#1E3A8A",
+            ).pack(pady=(0, 8))
+
+            # Descripción en un textbox para que el texto se ajuste y quede centrado
+            texto_descripcion = ctk.CTkTextbox(
+                tarjeta,
+                width=220,
+                height=95,
+                fg_color=AZUL_CLARO,
+                text_color="#FFFFFF",
+                border_width=0,
+                font=("Montserrat", 16, "bold"),
+                wrap="word",
+                activate_scrollbars=False,
+            )
+            texto_descripcion.insert("1.0", descripcion)
+            texto_descripcion.tag_config("centrado", justify="center")
+            texto_descripcion.tag_add("centrado", "1.0", "end")
+            texto_descripcion.configure(state="disabled")
+            texto_descripcion.pack(padx=20, pady=(0, 10))
+
+            # Toda la tarjeta responde al clic
+            self.hacer_clicable(tarjeta, lambda c=clave: self.mostrar_lista(c))
+
+    # PANTALLA: LISTA DE REGISTROS
+    def crear_fila_registro(self, padre, cfg, registro):
+        # Dibuja una fila con el texto principal y el secundario del registro
+        tarjeta = ctk.CTkFrame(padre, fg_color="#FFFFFF", corner_radius=2, border_width=0)
+        tarjeta.pack(side="top", fill="x", padx=8, pady=6)
+
+        bloque = ctk.CTkFrame(tarjeta, fg_color="transparent")
+        bloque.pack(side="left", fill="x", expand=True, padx=16, pady=10)
+
+        texto_principal, texto_secundario = cfg["fila"](registro)
+        ctk.CTkLabel(
+            bloque,
+            text=texto_principal,
+            font=crear_fuente("Montserrat", 15, "bold"),
+            text_color=TEXTO,
+            anchor="w",
+        ).pack(side="top", anchor="w")
+        ctk.CTkLabel(
+            bloque,
+            text=texto_secundario,
+            font=crear_fuente("Montserrat", 12),
+            text_color="#333333",
+            anchor="w",
+        ).pack(side="top", anchor="w", pady=(2, 0))
+        return tarjeta
+
+    def mostrar_lista(self, clave):
+        cfg = self.controlador.modulos[clave]
+        self.preparar_pantalla(clave, recordar=lambda: self.mostrar_lista(clave))
+        self.poner_titulo(f"Gestion de {cfg['plural']}")
+        panel = self.crear_panel()
+
+        # Barra con buscador y botones
+        barra = ctk.CTkFrame(panel, fg_color="transparent")
+        barra.pack(side="top", fill="x", padx=24, pady=(18, 14))
+
+        self.entrada_busqueda = ctk.CTkEntry(
+            barra,
+            placeholder_text=cfg["buscador"],
+            height=34,
+            fg_color=LILA,
+            text_color=TEXTO,
+            placeholder_text_color="#222222",
+            border_width=0,
+            corner_radius=16,
+            font=crear_fuente("Roboto Mono", 12, "bold"),
+        )
+        self.entrada_busqueda.pack(side="left", fill="x", expand=True, padx=(120, 16))
+
+        self.boton_eliminar = ctk.CTkButton(
+            barra,
+            text="🗑",
+            width=36,
+            height=36,
+            fg_color="#FFFFFF",
+            hover_color="#E5E7EB",
+            text_color=TEXTO,
+            border_width=1,
+            border_color=BORDE_BOTON,
+            corner_radius=18,
+            command=lambda: self.mostrar_eliminar(clave),
+        )
+        self.boton_eliminar.pack(side="left", padx=(0, 8))
+
+        self.boton_agregar = ctk.CTkButton(
+            barra,
+            text="+",
+            width=36,
+            height=36,
+            fg_color="#FFFFFF",
+            hover_color="#E5E7EB",
+            text_color=TEXTO,
+            border_width=1,
+            border_color=BORDE_BOTON,
+            corner_radius=18,
+            font=crear_fuente("Roboto Mono", 18, "bold"),
+            command=lambda: self.mostrar_formulario(clave),
+        )
+        self.boton_agregar.pack(side="left")
+
+        # Zona con scroll donde van los registros
+        self.lista_frame = ctk.CTkScrollableFrame(panel, fg_color="transparent")
+        self.lista_frame.pack(side="top", fill="both", expand=True, padx=16, pady=(0, 16))
+
+        # Cada vez que se escribe en el buscador, se actualiza la lista
+        self.entrada_busqueda.bind("<KeyRelease>", lambda evento: self.llenar_lista(clave))
+        self.llenar_lista(clave)
+
+    def llenar_lista(self, clave):
+        cfg = self.controlador.modulos[clave]
+
+        # Primero borramos lo que había
+        for widget in self.lista_frame.winfo_children():
+            widget.destroy()
+
+        texto_buscado = self.entrada_busqueda.get()
+        registros = self.controlador.obtener_registros(clave, texto_buscado)
+
+        if not registros:
+            ctk.CTkLabel(
+                self.lista_frame,
+                text="Sin registros",
+                font=crear_fuente("Montserrat", 14),
+                text_color="#555555",
+            ).pack(pady=30)
+            return
+
+        for registro in registros:
+            fila = self.crear_fila_registro(self.lista_frame, cfg, registro)
+            ctk.CTkButton(
+                fila,
+                text="✎",
+                width=34,
+                height=34,
+                fg_color="transparent",
+                hover_color="#F3F4F6",
+                text_color=TEXTO,
+                font=crear_fuente("Montserrat", 18),
+                command=lambda r=registro: self.mostrar_formulario(clave, r),
+            ).pack(side="right", padx=14)
+
+    # PANTALLA: FORMULARIO PARA AGREGAR O EDITAR
+    def mostrar_formulario(self, clave, registro=None):
+        cfg = self.controlador.modulos[clave]
+
+        # Si recibimos un registro, estamos editando; si no, agregando
+        editar = registro is not None
+
+        self.preparar_pantalla(clave)
+        if editar:
+            self.poner_titulo(f"Editar {cfg['plural']}")
+        else:
+            self.poner_titulo(f"Agregar {cfg['plural']}")
+        panel = self.crear_panel(margen=160)
+
+        botones = ctk.CTkFrame(panel, fg_color="transparent")
+        botones.pack(side="bottom", pady=(8, 18))
+        zona = ctk.CTkScrollableFrame(panel, fg_color="transparent")
+        zona.pack(side="top", fill="both", expand=True, padx=16, pady=(16, 0))
+
+        entradas = {}  # Aquí guardamos cada campo para leerlo después
+        for columna, etiqueta, etiqueta_nueva, tipo in cfg["campos"]:
+            if editar:
+                texto_etiqueta = etiqueta_nueva
+            else:
+                texto_etiqueta = etiqueta
+
+            ctk.CTkLabel(
+                zona,
+                text=texto_etiqueta,
+                font=crear_fuente("Montserrat", 14),
+                text_color=TEXTO,
+            ).pack(pady=(8, 3))
+
+            # Al editar, mostramos el valor actual como texto de ayuda
+            texto_ayuda = ""
+            if editar:
+                valor_actual = str(registro.get(columna, ""))
+                if tipo == "fecha_hora" or tipo == "fecha_solo":
+                    if len(valor_actual) >= 10:
+                        try:
+                            fecha = datetime.strptime(valor_actual[:10], "%Y-%m-%d")
+                            valor_actual = fecha.strftime(FORMATO_FECHA)
+                        except ValueError:
+                            pass
+                texto_ayuda = valor_actual
+
+            entrada = ctk.CTkEntry(
+                zona,
+                width=460,
+                height=34,
+                fg_color="#FFFFFF",
+                text_color=TEXTO,
+                border_width=1,
+                border_color=AZUL,
+                corner_radius=4,
+                font=crear_fuente("Montserrat", 13),
+                placeholder_text=texto_ayuda,
+                placeholder_text_color="#8A8A8A",
+            )
+            entrada.pack()
+
+            # Valores que se ponen solos al agregar
+            if not editar:
+                if tipo == "fecha_hora":
+                    entrada.insert(0, datetime.now().strftime(FORMATO_FECHA))
+                elif tipo == "turno":
+                    entrada.insert(0, "MATUTINO")
+
+            entradas[columna] = entrada
+
+        def guardar():
+            valores = {}
+            for columna in entradas:
+                valores[columna] = entradas[columna].get()
+            self.controlador.guardar_registro(clave, valores, registro)
+
+        if editar:
+            texto_boton = "Actualizar"
+        else:
+            texto_boton = "Agregar"
+
+        self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
+        self.boton_azul(botones, texto_boton, guardar).pack(side="left", padx=10)
+
+    # PANTALLA: ELIMINAR REGISTROS
+    def mostrar_eliminar(self, clave):
+        cfg = self.controlador.modulos[clave]
+        self.preparar_pantalla(clave)
+        self.poner_titulo(f"Eliminar {cfg['plural']}")
+        panel = self.crear_panel(margen=160)
+
+        botones = ctk.CTkFrame(panel, fg_color="transparent")
+        botones.pack(side="bottom", pady=(8, 18))
+        lista = ctk.CTkScrollableFrame(panel, fg_color="transparent")
+        lista.pack(side="top", fill="both", expand=True, padx=16, pady=(16, 0))
+
+        # Guardamos la casilla de cada registro usando su id
+        casillas = {}
+        for registro in self.controlador.obtener_registros(clave):
+            fila = self.crear_fila_registro(lista, cfg, registro)
+            valor = ctk.IntVar(value=0)
+            casillas[registro["id"]] = valor
+            ctk.CTkCheckBox(
+                fila,
+                text="",
+                width=24,
+                variable=valor,
+                onvalue=1,
+                offvalue=0,
+                fg_color=AZUL,
+                hover_color=AZUL_CLARO_HOVER,
+            ).pack(side="right", padx=14)
+
+        if not casillas:
+            ctk.CTkLabel(
+                lista,
+                text="Sin registros",
+                font=crear_fuente("Montserrat", 14),
+                text_color="#555555",
+            ).pack(pady=30)
+
+        def eliminar():
+            # Juntamos los ids de las casillas que están marcadas
+            ids_marcados = []
+            for id_registro in casillas:
+                if casillas[id_registro].get() == 1:
+                    ids_marcados.append(id_registro)
+            self.controlador.eliminar_registros(clave, ids_marcados)
+
+        self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
+        self.boton_azul(botones, "Eliminar", eliminar).pack(side="left", padx=10)
+
+    # PANTALLA: TUTORIAL
+    def mostrar_tutorial(self):
+        usuario = None
+        if self.controlador:
+            usuario = self.controlador.usuario_activo
+
+        # A dónde regresar al presionar "Listo"
+        if self.vista_anterior:
+            volver = self.vista_anterior
+        elif usuario:
+            volver = self.mostrar_principal
+        else:
+            volver = self.mostrar_login
+
+        self.preparar_pantalla("tutorial")
+        self.poner_titulo("Tutorial de ControlLibro")
+        panel = self.crear_panel(margen=160)
+
+        ctk.CTkLabel(
+            panel,
+            text="Sigue estos pasos para usar el sistema de la biblioteca.",
+            font=crear_fuente("Montserrat", 14),
+            text_color=TEXTO,
+        ).pack(side="top", pady=(18, 10))
+
+        for titulo_paso, texto_paso in PASOS_TUTORIAL:
+            paso = ctk.CTkFrame(panel, fg_color="#FFFFFF", corner_radius=4)
+            paso.pack(side="top", fill="x", padx=40, pady=5)
+            ctk.CTkLabel(
+                paso,
+                text=titulo_paso,
+                font=crear_fuente("Montserrat", 15, "bold"),
+                text_color=TEXTO,
+                anchor="w",
+            ).pack(anchor="w", padx=16, pady=(8, 0))
+            ctk.CTkLabel(
+                paso,
+                text=texto_paso,
+                font=crear_fuente("Montserrat", 12),
+                text_color="#333333",
+                anchor="w",
+                justify="left",
+                wraplength=760,
+            ).pack(anchor="w", padx=16, pady=(0, 8))
+
+        # Botones para ver cómo se ven las alertas
+        ejemplos = ctk.CTkFrame(panel, fg_color="transparent")
+        ejemplos.pack(side="top", anchor="w", padx=40, pady=(10, 0))
+        self.boton_blanco(
+            ejemplos,
+            "Ver ejemplo de error",
+            lambda: self.mostrar_alerta(False, detalle="Este es un ejemplo de cómo se ve un error."),
+            170,
+        ).pack(side="left", padx=(0, 10))
+        self.boton_blanco(
+            ejemplos, "Ver ejemplo de éxito", lambda: self.mostrar_alerta(True), 170
+        ).pack(side="left")
+
+        self.boton_azul(panel, "Listo", volver).pack(side="bottom", padx=15, pady=(0, 16))
