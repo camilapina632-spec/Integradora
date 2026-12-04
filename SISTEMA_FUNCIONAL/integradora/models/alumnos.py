@@ -1,4 +1,3 @@
-# Modelo de Alumnos: guarda y consulta los alumnos en la base de datos
 import conexionBD
 
 
@@ -19,7 +18,6 @@ class Alumnos:
         self._grupo = grupo
         self._turno = turno
 
-    # Getters y setters de cada dato del alumno
     @property
     def nombre(self):
         return self._nombre
@@ -70,7 +68,6 @@ class Alumnos:
 
     @classmethod
     def existe(cls, id_alumno):
-        # Devuelve True si hay un alumno con ese id
         cursor = conexionBD.obtener_cursor()
         try:
             cursor.execute("SELECT 1 FROM `alumnos` WHERE `id` = %s LIMIT 1", (id_alumno,))
@@ -97,7 +94,6 @@ class Alumnos:
             conexion.commit()
             return True
         except Exception:
-            # Si algo falla, deshacemos los cambios y mandamos el error
             conexion.rollback()
             raise
         finally:
@@ -111,7 +107,6 @@ class Alumnos:
             parametros = []
 
             if filtro:
-                # Buscamos el texto en nombre, apellidos, grupo y turno
                 sql += (
                     " WHERE `nombre` LIKE %s OR `apellido_paterno` LIKE %s"
                     " OR `apellido_materno` LIKE %s OR `grupo` LIKE %s OR `turno` LIKE %s"
@@ -130,8 +125,7 @@ class Alumnos:
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
         try:
-            # No se puede borrar un alumno si tiene préstamos
-            cursor.execute("SELECT COUNT(*) FROM `prestamos` WHERE `Alumno` = %s", (id_alumno,))
+            cursor.execute("SELECT COUNT(*) FROM `prestamos` WHERE `alumno` = %s", (id_alumno,))
             cantidad_prestamos = cursor.fetchone()[0]
             if cantidad_prestamos > 0:
                 raise ValueError(
@@ -141,7 +135,6 @@ class Alumnos:
 
             cursor.execute("DELETE FROM `alumnos` WHERE `id` = %s", (id_alumno,))
             conexion.commit()
-            # True si se borró al menos un registro
             return cursor.rowcount > 0
         except Exception:
             conexion.rollback()

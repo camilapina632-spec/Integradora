@@ -1,4 +1,3 @@
-# Modelo de Libros: guarda y consulta los libros en la base de datos
 import conexionBD
 
 
@@ -9,7 +8,6 @@ class Libros:
         self._anio_publicacion = anio_publicacion
         self._isbn = isbn
 
-    # Getters y setters de cada dato del libro
     @property
     def titulo(self):
         return self._titulo
@@ -43,11 +41,10 @@ class Libros:
         self._isbn = valor
 
     @classmethod
-    def existe(cls, id_libro):
-        # Devuelve True si hay un libro con ese id
+    def existe(cls, isbn):
         cursor = conexionBD.obtener_cursor()
         try:
-            cursor.execute("SELECT 1 FROM `libros` WHERE `id` = %s LIMIT 1", (id_libro,))
+            cursor.execute("SELECT 1 FROM `libros` WHERE `ISBN` = %s LIMIT 1", (isbn,))
             return cursor.fetchone() is not None
         finally:
             cursor.close()
@@ -57,14 +54,13 @@ class Libros:
         cursor = conexion.cursor()
         try:
             sql = """INSERT INTO `libros`
-                     (`titulo`, `autor`, `anio_publicacion`, `ISBN`)
+                     (`ISBN`, `titulo`, `autor`, `anio_publicacion`)
                      VALUES (%s, %s, %s, %s)"""
-            datos = (self.titulo, self.autor, self.anio_publicacion, self.isbn)
+            datos = (self.isbn, self.titulo, self.autor, self.anio_publicacion)
             cursor.execute(sql, datos)
             conexion.commit()
             return True
         except Exception:
-            # Si algo falla, deshacemos los cambios y mandamos el error
             conexion.rollback()
             raise
         finally:
@@ -78,37 +74,33 @@ class Libros:
             parametros = []
 
             if filtro:
-                # Buscamos el texto en título, autor, ISBN y año
                 sql += (
-                    " WHERE CAST(`titulo` AS CHAR) LIKE %s OR `autor` LIKE %s"
-                    " OR CAST(`ISBN` AS CHAR) LIKE %s OR CAST(`anio_publicacion` AS CHAR) LIKE %s"
+                    " WHERE `titulo` LIKE %s OR `autor` LIKE %s"
+                    " OR `ISBN` LIKE %s OR `anio_publicacion` LIKE %s"
                 )
                 texto = f"%{filtro}%"
                 parametros = [texto, texto, texto, texto]
 
-            sql += " ORDER BY `id`"
+            sql += " ORDER BY `ISBN`"
             cursor.execute(sql, parametros)
             return cursor.fetchall()
         finally:
             cursor.close()
 
     @classmethod
-    def eliminar(cls, id_libro):
+    def eliminar(cls, isbn):
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
         try:
-            # No se puede borrar un libro si tiene préstamos
-            cursor.execute("SELECT COUNT(*) FROM `prestamos` WHERE `Libro` = %s", (id_libro,))
-            cantidad_prestamos = cursor.fetchone()[0]
-            if cantidad_prestamos > 0:
+            cursor.execute("SELECT 1 FROM `prestamos` WHERE `libro` = %s LIMIT 1", (isbn,))
+            if cursor.fetchone() is not None:
                 raise ValueError(
                     "Hay préstamos asociados a los libros seleccionados. "
                     "Elimina o actualiza esos préstamos primero."
                 )
 
-            cursor.execute("DELETE FROM `libros` WHERE `id` = %s", (id_libro,))
+            cursor.execute("DELETE FROM `libros` WHERE `ISBN` = %s", (isbn,))
             conexion.commit()
-            # True si se borró al menos un registro
             return cursor.rowcount > 0
         except Exception:
             conexion.rollback()
@@ -116,17 +108,23 @@ class Libros:
         finally:
             cursor.close()
 
-    def modificar(self, id_libro):
+    def modificar(self, isbn_original):
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
         try:
             sql = """UPDATE `libros` SET
+                     `ISBN` = %s,
                      `titulo` = %s,
                      `autor` = %s,
-                     `anio_publicacion` = %s,
-                     `ISBN` = %s
-                     WHERE `id` = %s"""
-            datos = (self.titulo, self.autor, self.anio_publicacion, self.isbn, id_libro)
+                     `anio_publicacion` = %s
+                     WHERE `ISBN` = %s"""
+            datos = (
+                self.isbn,
+                self.titulo,
+                self.autor,
+                self.anio_publicacion,
+                isbn_original,
+            )
             cursor.execute(sql, datos)
             conexion.commit()
             return True

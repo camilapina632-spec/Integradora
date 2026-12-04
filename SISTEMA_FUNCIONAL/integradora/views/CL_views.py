@@ -267,16 +267,13 @@ class ControlLibroView:
         return panel
 
     def hacer_clicable(self, widget, comando):
-        # Hace que el widget y todo lo que tiene dentro responda al clic
+        # Hace que este widget responda al clic
         widget.bind("<Button-1>", lambda evento: comando(), add="+")
         try:
             widget.configure(cursor="hand2")
         except Exception:
             pass
-        for hijo in widget.winfo_children():
-            self.hacer_clicable(hijo, comando)
 
-    # VENTANA DE ALERTA (ÉXITO O ERROR)
     def mostrar_alerta(self, exito, mensaje=None, detalle=None, al_cerrar=None):
         ventana_alerta = ctk.CTkToplevel(self.ventana)
         if exito:
@@ -344,7 +341,7 @@ class ControlLibroView:
 
         # En los errores, mostramos un botón para ver más información
         if not exito and detalle:
-            texto_detalle = ctk.CTkLabel(
+            etiqueta_detalle = ctk.CTkLabel(
                 tarjeta,
                 text=detalle,
                 wraplength=400,
@@ -352,14 +349,18 @@ class ControlLibroView:
                 font=crear_fuente("Montserrat", 12),
                 text_color="#333333",
             )
+            detalle_visible = {"valor": False}
 
-            def mostrar_ocultar_detalle():
-                if texto_detalle.winfo_ismapped():
-                    texto_detalle.pack_forget()
+            def alternar_detalle():
+                if detalle_visible["valor"]:
+                    etiqueta_detalle.pack_forget()
+                    boton_detalle.configure(text="Ver información")
                 else:
-                    texto_detalle.pack(side="top", pady=(0, 8))
+                    etiqueta_detalle.pack(side="top", pady=(0, 8), before=boton_detalle)
+                    boton_detalle.configure(text="Ocultar información")
+                detalle_visible["valor"] = not detalle_visible["valor"]
 
-            ctk.CTkButton(
+            boton_detalle = ctk.CTkButton(
                 tarjeta,
                 text="Ver información",
                 height=20,
@@ -367,8 +368,9 @@ class ControlLibroView:
                 hover=False,
                 text_color=AZUL,
                 font=crear_fuente("Montserrat", 12, subrayado=True),
-                command=mostrar_ocultar_detalle,
-            ).pack(side="top")
+                command=alternar_detalle,
+            )
+            boton_detalle.pack(side="top")
 
         def tomar_foco():
             # Bloquea la ventana de atrás hasta cerrar la alerta
@@ -376,11 +378,21 @@ class ControlLibroView:
                 ventana_alerta.lift()
                 ventana_alerta.focus_force()
                 ventana_alerta.grab_set()
-            except Exception:
-                pass
+                ventana_alerta.after(150, tomar_foco)
+                ventana_alerta.focus_force()
+                ventana_alerta.grab_set()
+            except Exception as error:
+                    print("No se pudo enfocar la alerta:", error)
 
-        ventana_alerta.after(150, tomar_foco)
-
+    def cerrar(self, ventana_alerta, al_cerrar=None):
+        try:
+            ventana_alerta.grab_release()
+        except Exception:
+            pass
+        ventana_alerta.destroy()
+        self.alerta_abierta = None
+        if al_cerrar:
+            al_cerrar()
     # PANTALLA: INICIO DE SESIÓN
     def mostrar_login(self):
         self.preparar_pantalla(None, recordar=self.mostrar_login)
@@ -461,11 +473,6 @@ class ControlLibroView:
             text_color="#222121",
         ).pack(side="top", pady=(0, 22))
 
-        def intentar_ingresar():
-            usuario = self.entrada_usuario.get()
-            contrasena = self.entrada_contrasena.get()
-            self.controlador.iniciar_sesion(usuario, contrasena)
-
         self.boton_ingresar = ctk.CTkButton(
             tarjeta_login,
             text="ingresar",
@@ -478,14 +485,19 @@ class ControlLibroView:
             border_color=AZUL,
             corner_radius=14,
             font=crear_fuente("Roboto Mono", 14, "bold"),
-            command=intentar_ingresar,
+            command=self.intentar_ingresar,
         )
         self.boton_ingresar.pack(side="top")
 
         # Con Enter también se inicia sesión
-        self.entrada_usuario.bind("<Return>", lambda evento: intentar_ingresar())
-        self.entrada_contrasena.bind("<Return>", lambda evento: intentar_ingresar())
+        self.entrada_usuario.bind("<Return>", lambda evento: self.intentar_ingresar())
+        self.entrada_contrasena.bind("<Return>", lambda evento: self.intentar_ingresar())
         self.entrada_usuario.focus()
+
+    def intentar_ingresar(self):
+        usuario = self.entrada_usuario.get()
+        contrasena = self.entrada_contrasena.get()
+        self.controlador.iniciar_sesion(usuario, contrasena)
 
     # PANTALLA: PRINCIPAL
     def mostrar_principal(self):
@@ -525,27 +537,33 @@ class ControlLibroView:
             tarjeta.grid(row=0, column=columna, sticky="nsew", padx=10, pady=10)
             columna = columna + 1
 
+            # Aquí guardamos todo lo que debe responder al clic
+            widgets_clicables = [tarjeta]
+
             # Imagen de la tarjeta (si falla, ponemos un cuadro gris)
             try:
                 imagen_pil = Image.open(CARPETA_IMAGENES / archivo)
                 imagen = ctk.CTkImage(light_image=imagen_pil, dark_image=imagen_pil, size=(270, 160))
                 self.imagenes.append(imagen)
-                ctk.CTkLabel(tarjeta, image=imagen, text="", corner_radius=8).pack(
-                    pady=(16, 12), padx=14
-                )
+                etiqueta_imagen = ctk.CTkLabel(tarjeta, image=imagen, text="", corner_radius=8)
+                etiqueta_imagen.pack(pady=(16, 12), padx=14)
+                widgets_clicables.append(etiqueta_imagen)
             except Exception:
                 cuadro_gris = ctk.CTkFrame(
                     tarjeta, width=270, height=160, fg_color="#CBD5E1", corner_radius=8
                 )
                 cuadro_gris.pack(pady=(16, 12), padx=14)
                 cuadro_gris.pack_propagate(False)
+                widgets_clicables.append(cuadro_gris)
 
-            ctk.CTkLabel(
+            etiqueta_titulo = ctk.CTkLabel(
                 tarjeta,
                 text=titulo,
-                font=("Montserrat", 25, "bold"),
+                font=crear_fuente("Montserrat", 25, "bold"),
                 text_color="#1E3A8A",
-            ).pack(pady=(0, 8))
+            )
+            etiqueta_titulo.pack(pady=(0, 8))
+            widgets_clicables.append(etiqueta_titulo)
 
             # Descripción en un textbox para que el texto se ajuste y quede centrado
             texto_descripcion = ctk.CTkTextbox(
@@ -555,7 +573,7 @@ class ControlLibroView:
                 fg_color=AZUL_CLARO,
                 text_color="#FFFFFF",
                 border_width=0,
-                font=("Montserrat", 16, "bold"),
+                font=crear_fuente("Montserrat", 16, "bold"),
                 wrap="word",
                 activate_scrollbars=False,
             )
@@ -564,9 +582,12 @@ class ControlLibroView:
             texto_descripcion.tag_add("centrado", "1.0", "end")
             texto_descripcion.configure(state="disabled")
             texto_descripcion.pack(padx=20, pady=(0, 10))
+            widgets_clicables.append(texto_descripcion)
 
-            # Toda la tarjeta responde al clic
-            self.hacer_clicable(tarjeta, lambda c=clave: self.mostrar_lista(c))
+            # Todo lo de la tarjeta abre la sección al hacer clic
+            comando = lambda c=clave: self.mostrar_lista(c)
+            for widget in widgets_clicables:
+                self.hacer_clicable(widget, comando)
 
     # PANTALLA: LISTA DE REGISTROS
     def crear_fila_registro(self, padre, cfg, registro):
@@ -758,20 +779,20 @@ class ControlLibroView:
                     entrada.insert(0, "MATUTINO")
 
             entradas[columna] = entrada
-
-        def guardar():
-            valores = {}
-            for columna in entradas:
-                valores[columna] = entradas[columna].get()
-            self.controlador.guardar_registro(clave, valores, registro)
-
+            
         if editar:
             texto_boton = "Actualizar"
         else:
             texto_boton = "Agregar"
 
         self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
-        self.boton_azul(botones, texto_boton, guardar).pack(side="left", padx=10)
+        self.boton_azul(botones, texto_boton, lambda: self.guardar(clave, entradas, registro, editar, botones)).pack(side="left", padx=10)
+
+    def guardar(self, clave, entradas, registro, editar, botones):
+        valores = {}
+        for columna in entradas:
+                valores[columna] = entradas[columna].get()
+        self.controlador.guardar_registro(clave, valores, registro)
 
     # PANTALLA: ELIMINAR REGISTROS
     def mostrar_eliminar(self, clave):
@@ -810,16 +831,16 @@ class ControlLibroView:
                 text_color="#555555",
             ).pack(pady=30)
 
-        def eliminar():
-            # Juntamos los ids de las casillas que están marcadas
-            ids_marcados = []
-            for id_registro in casillas:
-                if casillas[id_registro].get() == 1:
-                    ids_marcados.append(id_registro)
-            self.controlador.eliminar_registros(clave, ids_marcados)
+    def eliminar(self, clave, casillas, botones, eliminar):
+        # Juntamos los ids de las casillas que están marcadas
+        ids_marcados = []
+        for id_registro in casillas:
+            if casillas[id_registro].get() == 1:
+                ids_marcados.append(id_registro)
+                self.controlador.eliminar_registros(clave, ids_marcados)
 
-        self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
-        self.boton_azul(botones, "Eliminar", eliminar).pack(side="left", padx=10)
+                self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
+                self.boton_azul(botones, "Eliminar", lambda: self.eliminar(clave, casillas, botones, eliminar)).pack(side="left", padx=10)
 
     # PANTALLA: TUTORIAL
     def mostrar_tutorial(self):

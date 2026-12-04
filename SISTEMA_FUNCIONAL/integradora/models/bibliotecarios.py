@@ -2,6 +2,9 @@
 import conexionBD
 
 
+import conexionBD
+
+
 class Bibliotecarios:
     def __init__(
         self,
@@ -17,7 +20,6 @@ class Bibliotecarios:
         self._turno = turno
         self._contrasena = contrasena
 
-    # Getters y setters de cada dato del bibliotecario
     @property
     def nombre(self):
         return self._nombre
@@ -59,8 +61,19 @@ class Bibliotecarios:
         self._contrasena = valor
 
     @classmethod
+    def existe(cls, id_bibliotecario):
+        cursor = conexionBD.obtener_cursor()
+        try:
+            cursor.execute(
+                "SELECT 1 FROM `bibliotecarios` WHERE `id` = %s LIMIT 1",
+                (id_bibliotecario,),
+            )
+            return cursor.fetchone() is not None
+        finally:
+            cursor.close()
+
+    @classmethod
     def asegurar_usuario_inicial(cls):
-        # Si no hay ningún bibliotecario, creamos uno para poder entrar al sistema
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
         try:
@@ -74,7 +87,6 @@ class Bibliotecarios:
                 cursor.execute(sql, datos)
                 conexion.commit()
         except Exception:
-            # Si algo falla, deshacemos los cambios y mandamos el error
             conexion.rollback()
             raise
         finally:
@@ -82,15 +94,13 @@ class Bibliotecarios:
 
     @classmethod
     def verificar_acceso(cls, nombre, contrasena):
-        # Busca un bibliotecario con ese nombre y contraseña.
-        # Devuelve sus datos si existe, o None si no.
         cursor = conexionBD.obtener_cursor(dictionary=True)
         try:
             sql = """SELECT `id`, `nombre`, `apellido_paterno`, `apellido_materno`, `turno`, `contraseña`
                      FROM `bibliotecarios`
-                     WHERE `nombre` = %s AND CAST(`contraseña` AS CHAR) = %s
+                     WHERE `nombre` = %s AND `contraseña` = %s
                      LIMIT 1"""
-            cursor.execute(sql, (nombre, str(contrasena)))
+            cursor.execute(sql, (nombre, contrasena))
             return cursor.fetchone()
         finally:
             cursor.close()
@@ -126,7 +136,6 @@ class Bibliotecarios:
             parametros = []
 
             if filtro:
-                # Buscamos el texto en nombre, apellidos y turno
                 sql += (
                     " WHERE `nombre` LIKE %s OR `apellido_paterno` LIKE %s"
                     " OR `apellido_materno` LIKE %s OR `turno` LIKE %s"
@@ -145,9 +154,20 @@ class Bibliotecarios:
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
         try:
-            cursor.execute("DELETE FROM `bibliotecarios` WHERE `id` = %s", (id_bibliotecario,))
+            cursor.execute(
+                "SELECT 1 FROM `prestamos` WHERE `id_bibliotecario` = %s LIMIT 1",
+                (id_bibliotecario,),
+            )
+            if cursor.fetchone() is not None:
+                raise ValueError(
+                    "Hay préstamos asociados a los bibliotecarios seleccionados. "
+                    "Elimina o actualiza esos préstamos primero."
+                )
+
+            cursor.execute(
+                "DELETE FROM `bibliotecarios` WHERE `id` = %s", (id_bibliotecario,)
+            )
             conexion.commit()
-            # True si se borró al menos un registro
             return cursor.rowcount > 0
         except Exception:
             conexion.rollback()
