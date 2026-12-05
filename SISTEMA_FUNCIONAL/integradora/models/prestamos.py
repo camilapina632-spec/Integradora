@@ -1,0 +1,205 @@
+import conexionBD
+from models.alumnos import Alumnos
+from models.libros import Libros
+from models.bibliotecarios import Bibliotecarios
+
+
+
+class Prestamos:
+    def __init__(
+        self,
+        alumno=0,
+        libro=0,
+        fecha_prestamo="",
+        fecha_retorno="",
+        id_bibliotecario=0,
+    ):
+        self._alumno = alumno
+        self._libro = libro
+        self._fecha_prestamo = fecha_prestamo
+        self._fecha_retorno = fecha_retorno
+        self._id_bibliotecario = id_bibliotecario
+
+    @property
+    def alumno(self):
+        return self._alumno
+
+    @alumno.setter
+    def alumno(self, valor):
+        self._alumno = valor
+
+    @property
+    def libro(self):
+        return self._libro
+
+    @libro.setter
+    def libro(self, valor):
+        self._libro = valor
+
+    @property
+    def fecha_prestamo(self):
+        return self._fecha_prestamo
+
+    @fecha_prestamo.setter
+    def fecha_prestamo(self, valor):
+        self._fecha_prestamo = valor
+
+    @property
+    def fecha_retorno(self):
+        return self._fecha_retorno
+
+    @fecha_retorno.setter
+    def fecha_retorno(self, valor):
+        self._fecha_retorno = valor
+
+    @property
+    def id_bibliotecario(self):
+        return self._id_bibliotecario
+
+    @id_bibliotecario.setter
+    def id_bibliotecario(self, valor):
+        self._id_bibliotecario = valor
+
+    def validar_relaciones(self):
+        if not Alumnos.existe(self.alumno):
+            raise ValueError(f"No existe ningún alumno con ID {self.alumno}.")
+        if not Libros.existe(self.libro):
+            raise ValueError(f"No existe ningún libro con ISBN {self.libro}.")
+        if not Bibliotecarios.existe(self.id_bibliotecario):
+            raise ValueError(
+                f"No existe ningún bibliotecario con ID {self.id_bibliotecario}."
+            )
+
+
+    def insertar(self):
+        self.validar_relaciones()
+
+        conexion = conexionBD.asegurar_conexion()
+        cursor = conexion.cursor()
+        try:
+            sql = """INSERT INTO `prestamos`
+                     (`alumno`, `libro`, `fecha_prestamo`, `fecha_retorno`,
+                      `id_bibliotecario`)
+                     VALUES (%s, %s, %s, %s, %s)"""
+            datos = (
+                self.alumno,
+                self.libro,
+                self.fecha_prestamo,
+                self.fecha_retorno,
+                self.id_bibliotecario,
+            )
+            cursor.execute(sql, datos)
+            conexion.commit()
+            return True
+        except Exception:
+            conexion.rollback()
+            raise
+        finally:
+            cursor.close()
+
+    @classmethod
+    def consultar(cls, filtro=""):
+        cursor = conexionBD.obtener_cursor(dictionary=True)
+        try:
+            sql = """SELECT `prestamos`.*,
+                            `libros`.`titulo` AS `titulo_libro`,
+                            `alumnos`.`nombre`,
+                            `alumnos`.`apellido_paterno`,
+                            `alumnos`.`apellido_materno`,
+                            `bibliotecarios`.`nombre` AS `bib_nombre`,
+                            `bibliotecarios`.`apellido_paterno` AS `bib_ap_pat`,
+                            `bibliotecarios`.`apellido_materno` AS `bib_ap_mat`
+                     FROM `prestamos`
+                     LEFT JOIN `libros`
+                            ON `libros`.`ISBN` = `prestamos`.`libro`
+                     LEFT JOIN `alumnos`
+                            ON `alumnos`.`id` = `prestamos`.`alumno`
+                     LEFT JOIN `bibliotecarios`
+                            ON `bibliotecarios`.`id` = `prestamos`.`id_bibliotecario`"""
+
+            parametros = []
+            if filtro:
+                sql += (
+                    " WHERE `libros`.`titulo` LIKE %s"
+                    " OR `alumnos`.`nombre` LIKE %s"
+                    " OR `alumnos`.`apellido_paterno` LIKE %s"
+                    " OR `alumnos`.`apellido_materno` LIKE %s"
+                    " OR `bibliotecarios`.`nombre` LIKE %s"
+                )
+                texto = f"%{filtro}%"
+                parametros = [texto] * 5
+
+            sql += " ORDER BY `prestamos`.`id`"
+            cursor.execute(sql, parametros)
+            filas = cursor.fetchall()
+
+            for fila in filas:
+                titulo = fila.pop("titulo_libro", None)
+                nombre = fila.pop("nombre", None)
+                ap_pat = fila.pop("apellido_paterno", None)
+                ap_mat = fila.pop("apellido_materno", None)
+                bib_nombre = fila.pop("bib_nombre", None)
+                bib_ap_pat = fila.pop("bib_ap_pat", None)
+                bib_ap_mat = fila.pop("bib_ap_mat", None)
+
+                if isinstance(titulo, bytes):
+                    titulo = titulo.decode("utf-8", errors="replace")
+                fila["libro_nombre"] = titulo if titulo else "(libro eliminado)"
+
+                partes_alumno = [p for p in (nombre, ap_pat, ap_mat) if p]
+                fila["alumno_nombre"] = (
+                    " ".join(partes_alumno) if partes_alumno else "(alumno eliminado)"
+                )
+
+                partes_bib = [p for p in (bib_nombre, bib_ap_pat, bib_ap_mat) if p]
+                fila["bibliotecario_nombre"] = (
+                    " ".join(partes_bib) if partes_bib else "(bibliotecario eliminado)"
+                )
+
+            return filas
+        finally:
+            cursor.close()
+
+    @classmethod
+    def eliminar(cls, id_prestamo):
+        conexion = conexionBD.asegurar_conexion()
+        cursor = conexion.cursor()
+        try:
+            cursor.execute("DELETE FROM `prestamos` WHERE `id` = %s", (id_prestamo,))
+            conexion.commit()
+            return cursor.rowcount > 0
+        except Exception:
+            conexion.rollback()
+            raise
+        finally:
+            cursor.close()
+
+    def modificar(self, id_prestamo):
+        self.validar_relaciones()
+
+        conexion = conexionBD.asegurar_conexion()
+        cursor = conexion.cursor()
+        try:
+            sql = """UPDATE `prestamos` SET
+                     `alumno` = %s,
+                     `libro` = %s,
+                     `fecha_prestamo` = %s,
+                     `fecha_retorno` = %s,
+                     `id_bibliotecario` = %s
+                     WHERE `id` = %s"""
+            datos = (
+                self.alumno,
+                self.libro,
+                self.fecha_prestamo,
+                self.fecha_retorno,
+                self.id_bibliotecario,
+                id_prestamo,
+            )
+            cursor.execute(sql, datos)
+            conexion.commit()
+            return True
+        except Exception:
+            conexion.rollback()
+            raise
+        finally:
+            cursor.close()
