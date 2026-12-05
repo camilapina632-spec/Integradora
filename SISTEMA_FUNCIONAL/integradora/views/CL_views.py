@@ -23,6 +23,29 @@ TEXTO = "#111111"
 BORDE_BOTON = "#8C7A5B"
 FORMATO_FECHA = "%d/%m/%Y"
 
+EJEMPLOS = {
+    # Libros
+    "ISBN":             "Ej. 9780307474728 (hasta 13 dígitos)",
+    "titulo":           "Ej. Cien años de soledad",
+    "autor":            "Ej. Gabriel García Márquez",
+    "anio_publicacion": "Ej. 1967 (4 dígitos)",
+
+    # Bibliotecarios y alumnos
+    "nombre":           "Ej. María Fernanda",
+    "apellido_paterno": "Ej. Hernández",
+    "apellido_materno": "Ej. López",
+    "contraseña":       "Solo números. Ej. 1234",
+    "grado":            "Ej. 3",
+    "grupo":            "Ej. A",
+    "turno":            "MATUTINO o VESPERTINO",
+
+    # Préstamos
+    "libro":            "ISBN de un libro registrado. Ej. 9780307474728",
+    "alumno":           "ID de un alumno registrado. Ej. 12",
+    "fecha_prestamo":   "Formato DD/MM/AAAA",
+    "fecha_retorno":    "Ej. 18/12/2026 (DD/MM/AAAA)",
+}
+
 # Las 4 tarjetas de la pantalla principal:
 # (nombre interno, título, descripción, imagen)
 TARJETAS = [
@@ -64,6 +87,7 @@ class ControlLibroView:
         self.seccion_actual = None
         self.vista_anterior = None
         self.imagenes = []  
+        self._marco_clave = None
 
         ventana.resizable(True, True)
         ventana.title("controlLibro")
@@ -141,6 +165,18 @@ class ControlLibroView:
     def actualizar_marco(self):
         # Borramos lo que había en las barras para dibujarlo de nuevo
         for zona in (self.zona_usuario, self.zona_nav, self.zona_sesion):
+                    usuario = None
+        if self.controlador:
+            usuario = self.controlador.usuario_activo
+
+        # Si nada cambió (mismo usuario y misma sección), no tocamos las barras
+        clave_marco = (usuario["id"] if usuario else None, self.seccion_actual)
+        if clave_marco == self._marco_clave:
+            return
+        self._marco_clave = clave_marco
+
+        # Borramos lo que había en las barras para dibujarlo de nuevo
+        for zona in (self.zona_usuario, self.zona_nav, self.zona_sesion):
             for widget in zona.winfo_children():
                 widget.destroy()
 
@@ -206,9 +242,23 @@ class ControlLibroView:
 
     # FUNCIONES DE AYUDA
     def limpiar_vista(self):
-        # Borra todo lo que hay en la pantalla actual
-        for widget in self.contenedor_vista.winfo_children():
-            widget.destroy()
+        # Quitamos el contenedor viejo de la vista al instante
+        viejo = self.contenedor_vista
+        viejo.pack_forget()
+
+        # Creamos uno nuevo (todavía sin mostrar) donde se dibujará la pantalla
+        self.contenedor_vista = ctk.CTkFrame(
+            self.ventana, fg_color=FONDO, corner_radius=0, border_width=0
+        )
+        # Se muestra hasta que termine de armarse toda la pantalla
+        self.ventana.after_idle(self._mostrar_contenedor, self.contenedor_vista)
+
+        # El viejo se destruye después, ya sin que se vea
+        self.ventana.after(50, viejo.destroy)
+
+    def _mostrar_contenedor(self, contenedor):
+        if contenedor is self.contenedor_vista:
+            contenedor.pack(side="top", fill="both", expand=True)
 
     def preparar_pantalla(self, seccion=None, recordar=None):
         self.limpiar_vista()
@@ -744,7 +794,7 @@ class ControlLibroView:
             ).pack(pady=(8, 3))
 
             # Al editar, mostramos el valor actual como texto de ayuda
-            texto_ayuda = ""
+            texto_ayuda = EJEMPLOS.get(columna, "")
             if editar:
                 valor_actual = str(registro.get(columna, ""))
                 if tipo == "fecha_hora" or tipo == "fecha_solo":
