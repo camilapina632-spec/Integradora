@@ -1,5 +1,5 @@
 import conexionBD
-from seguridad import (
+from Security.seguridad import (
     cifrar_dato,
     descifrar_dato,
     encriptar_contrasena
@@ -11,11 +11,14 @@ from cryptography.fernet import InvalidToken
 def esta_cifrado(dato):
     if not dato:
         return True
-
-    try:
+    try:    
         descifrar_dato(dato)
         return True
     except InvalidToken:
+        if str(dato).startswith("gAAAA"):
+            raise RuntimeError(
+                "Hay datos cifrados con otra clave. Revisa clave.key."
+            )
         return False
 
 

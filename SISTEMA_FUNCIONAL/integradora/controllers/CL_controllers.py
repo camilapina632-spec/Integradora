@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import datetime, date
 from mysql.connector import Error as MySQLError
+import re
 
 import conexionBD
 from models.alumnos import Alumnos
@@ -44,6 +45,45 @@ def _construir_prestamo(d):
         d["id_bibliotecario"],
     )
 
+LETRAS = "A-Za-zÁÉÍÓÚÜÑáéíóúüñ"
+
+PAT_NOMBRE = re.compile(rf"[{LETRAS}]+(?:[ '\-][{LETRAS}]+)*")
+PAT_ISBN = re.compile(r"[1-9]\d{9}(?:\d{3})?")
+PAT_ID = re.compile(r"[1-9]\d{0,9}")
+PAT_FECHA = re.compile(r"\d{2}/\d{2}/\d{4}")
+
+# Por nombre de columna: (patrón, mensaje que sigue a «Etiqueta»)
+PATRONES = {
+    # Personas
+    "nombre": (PAT_NOMBRE, "solo puede contener letras, espacios, apóstrofos y guiones."),
+    "apellido_paterno": (PAT_NOMBRE, "solo puede contener letras, espacios, apóstrofos y guiones."),
+    "apellido_materno": (PAT_NOMBRE, "solo puede contener letras, espacios, apóstrofos y guiones."),
+    "turno": (re.compile(r"MATUTINO|VESPERTINO"), "debe ser MATUTINO o VESPERTINO."),
+    "contraseña": (re.compile(r"\d{4,12}"), "debe tener entre 4 y 12 dígitos numéricos."),
+
+    # Alumnos
+    "grado": (re.compile(r"[1-9]|1[0-2]"), "debe ser un número del 1 al 12."),
+    "grupo": (re.compile(r"[A-Za-z0-9]{1,3}"), "debe tener de 1 a 3 letras o números (Ej. A)."),
+
+    # Libros
+    "ISBN": (PAT_ISBN, "debe tener 10 o 13 dígitos, sin guiones ni espacios."),
+    "titulo": (
+        re.compile(r"""\w[\w .,:;!?¡¿'"()&\-]*"""),
+        "contiene caracteres no permitidos.",
+    ),
+    "autor": (
+        re.compile(rf"[{LETRAS}][{LETRAS} .,'\-]*"),
+        "solo puede contener letras, espacios, puntos, comas, apóstrofos y guiones.",
+    ),
+    "anio_publicacion": (re.compile(r"1[5-9]\d{2}|20\d{2}"), "debe ser un año válido (Ej. 1967)."),
+
+    # Préstamos
+    "libro": (PAT_ISBN, "debe ser un ISBN de 10 o 13 dígitos."),
+    "alumno": (PAT_ID, "debe ser un número entero positivo."),
+    "fecha_prestamo": (PAT_FECHA, "debe tener el formato DD/MM/AAAA."),
+    "fecha_retorno": (PAT_FECHA, "debe tener el formato DD/MM/AAAA."),
+}
+
 
 def _fila_libro(r):
     titulo = str(r["titulo"])
@@ -65,12 +105,20 @@ def _fila_alumno(r):
 
 def _fila_prestamo(r):
     titulo = f"Alumno {r['alumno']} ({r['alumno_nombre']}) · Libro {r['libro']} ({r['libro_nombre']})"
+    if prestamo_activo(r):
+        estado = "Activo"
+    else:
+        estado = "Inactivo"
     detalle = (
         f"ID {r['id']} · Préstamo: {str(r['fecha_prestamo'])[:10]}"
         f" · Devolución: {str(r['fecha_retorno'])[:10]}"
         f" · Bibliotecario: {r['bibliotecario_nombre']}"
+        f" · {estado}"
     )
     return titulo, detalle
+
+def prestamo_activo(r):
+    return bool(r.get("activo", 1))
 
 
 MODULOS = {
@@ -150,6 +198,22 @@ class ControlLibroController:
         self.usuario_activo = None
         self.modulos = MODULOS
 
+    def cambiar_estado_prestamo(self, registro):
+        # Si estaba activo pasa a inactivo, y al revés
+        if prestamo_activo(registro):
+            nuevo_estado = 0
+        else:
+            nuevo_estado = 1
+
+        try:
+            self.modulos["prestamos"]["modelo"].cambiar_estado(registro["id"], nuevo_estado)
+        except MySQLError as err:
+            self.vista.mostrar_alerta(False, detalle=f"Error de MySQL: {err}")
+            return
+
+        # Sin alerta de éxito: solo refrescamos la lista para ver el cambio
+        self.vista.mostrar_lista("prestamos") 
+
     def iniciar(self):
         try:
             conexionBD.asegurar_conexion()
@@ -192,13 +256,20 @@ class ControlLibroController:
         if self.usuario_activo:
             self.vista.mostrar_principal()
 
-    def obtener_registros(self, clave, filtro=""):
+    def obtener_registros(self, clave, filtro="", estado="todos"):
         cfg = self.modulos[clave]
         try:
-            return cfg["modelo"].consultar(filtro.strip())
+            registros = cfg["modelo"].consultar(filtro.strip())
         except MySQLError as err:
             self.vista.mostrar_alerta(False, detalle=f"Error al cargar registros: {err}")
             return []
+
+        # El filtro de estado solo aplica a préstamos
+        if clave == "prestamos" and estado != "todos":
+            quiere_activos = estado == "activos"
+            registros = [r for r in registros if prestamo_activo(r) == quiere_activos]
+
+        return registros
 
     def guardar_registro(self, clave, valores, registro=None):
         cfg = self.modulos[clave]
@@ -269,15 +340,27 @@ class ControlLibroController:
 
     def _validar_formulario(self, cfg, valores, registro):
         datos = {}
-
         for col, etiqueta, _, tipo in cfg["campos"]:
-            texto = valores[col].strip()
+            # Quita espacios al inicio y al final y junta los espacios repetidos
+            texto = re.sub(r"\s+", " ", valores[col].strip())
 
             if texto == "":
                 if registro is not None:
                     continue
                 raise ValueError(f"El campo «{etiqueta}» es obligatorio.")
 
+            # Validación de formato con expresiones regulares
+            campo = col.rstrip("*")
+            regla = PATRONES.get(campo)
+            if regla:
+                patron, mensaje = regla
+                if campo == "turno":
+                    comparar = texto.upper()
+                else:
+                    comparar = texto
+                if not patron.fullmatch(comparar):
+                    raise ValueError(f"«{etiqueta.rstrip('*')}» {mensaje}")
+                
             if tipo == "texto":
                 if len(texto) > 120:
                     raise ValueError(f"«{etiqueta}» no puede exceder 120 caracteres.")
