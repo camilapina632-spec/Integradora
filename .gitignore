@@ -1,0 +1,22 @@
+# Claves y datos sensibles
+clave.key
+*.key
+.env
+*.pem
+
+# Python
+__pycache__/
+_pycache_/
+*.py[cod]
+*.pyo
+
+# Entornos virtuales
+venv/
+.venv/
+
+# Archivos temporales
+*.log
+.DS_Store
+
+# Respaldo local
+respaldo_antes_de_actualizar/

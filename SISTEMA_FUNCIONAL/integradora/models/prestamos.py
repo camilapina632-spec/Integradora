@@ -2,8 +2,7 @@ import conexionBD
 from models.alumnos import Alumnos
 from models.libros import Libros
 from models.bibliotecarios import Bibliotecarios
-
-
+from seguridad import descifrar_dato
 
 class Prestamos:
     def __init__(
@@ -135,12 +134,12 @@ class Prestamos:
 
             for fila in filas:
                 titulo = fila.pop("titulo_libro", None)
-                nombre = fila.pop("nombre", None)
-                ap_pat = fila.pop("apellido_paterno", None)
-                ap_mat = fila.pop("apellido_materno", None)
-                bib_nombre = fila.pop("bib_nombre", None)
-                bib_ap_pat = fila.pop("bib_ap_pat", None)
-                bib_ap_mat = fila.pop("bib_ap_mat", None)
+                fila["nombre"] = descifrar_dato(fila["nombre"])
+                fila["apellido_paterno"] = descifrar_dato(fila["apellido_paterno"])
+                fila["apellido_materno"] = descifrar_dato(fila["apellido_materno"])
+                fila["bib_nombre"] = descifrar_dato(fila["bib_nombre"])
+                fila["bib_ap_pat"] = descifrar_dato(fila["bib_ap_pat"])
+                fila["bib_ap_mat"] = descifrar_dato(fila["bib_ap_mat"])
 
                 if isinstance(titulo, bytes):
                     titulo = titulo.decode("utf-8", errors="replace")

@@ -70,7 +70,14 @@ class Libros:
     def consultar(cls, filtro=""):
         cursor = conexionBD.obtener_cursor(dictionary=True)
         try:
-            sql = "SELECT * FROM `libros`"
+            sql = """
+                SELECT
+                    `ISBN` AS `ISBN`,
+                    `titulo`,
+                    `autor`,
+                    `anio_publicacion`
+                FROM `libros`
+            """
             parametros = []
 
             if filtro:
@@ -83,7 +90,9 @@ class Libros:
 
             sql += " ORDER BY `ISBN`"
             cursor.execute(sql, parametros)
-            return cursor.fetchall()
+            resultado = cursor.fetchall()
+            print(resultado)
+            return resultado
         finally:
             cursor.close()
 
