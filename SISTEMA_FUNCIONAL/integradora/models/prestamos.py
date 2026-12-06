@@ -2,22 +2,17 @@ import conexionBD
 from models.alumnos import Alumnos
 from models.libros import Libros
 from models.bibliotecarios import Bibliotecarios
-from seguridad import descifrar_dato
+from Security.seguridad import descifrar_dato
+
+
 
 class Prestamos:
-    def __init__(
-        self,
-        alumno=0,
-        libro=0,
-        fecha_prestamo="",
-        fecha_retorno="",
-        id_bibliotecario=0,
-    ):
+    def __init__(self,alumno=0,libro=0,fecha_prestamo="",fecha_retorno="",id_bibliotecario=0, usuario_activo=None):
         self._alumno = alumno
         self._libro = libro
         self._fecha_prestamo = fecha_prestamo
         self._fecha_retorno = fecha_retorno
-        self._id_bibliotecario = id_bibliotecario
+        self._id_bibliotecario = usuario_activo["id"] if usuario_activo else id_bibliotecario
 
     @property
     def alumno(self):
@@ -80,13 +75,7 @@ class Prestamos:
                      (`alumno`, `libro`, `fecha_prestamo`, `fecha_retorno`,
                       `id_bibliotecario`)
                      VALUES (%s, %s, %s, %s, %s)"""
-            datos = (
-                self.alumno,
-                self.libro,
-                self.fecha_prestamo,
-                self.fecha_retorno,
-                self.id_bibliotecario,
-            )
+            datos = (self.alumno, self.libro, self.fecha_prestamo, self.fecha_retorno, self.id_bibliotecario)
             cursor.execute(sql, datos)
             conexion.commit()
             return True
@@ -101,6 +90,7 @@ class Prestamos:
         cursor = conexionBD.obtener_cursor(dictionary=True)
         try:
             sql = """SELECT `prestamos`.*,
+                            `prestamos`.`id` AS `id`,                
                             `libros`.`titulo` AS `titulo_libro`,
                             `alumnos`.`nombre`,
                             `alumnos`.`apellido_paterno`,
@@ -114,51 +104,57 @@ class Prestamos:
                      LEFT JOIN `alumnos`
                             ON `alumnos`.`id` = `prestamos`.`alumno`
                      LEFT JOIN `bibliotecarios`
-                            ON `bibliotecarios`.`id` = `prestamos`.`id_bibliotecario`"""
-
-            parametros = []
-            if filtro:
-                sql += (
-                    " WHERE `libros`.`titulo` LIKE %s"
-                    " OR `alumnos`.`nombre` LIKE %s"
-                    " OR `alumnos`.`apellido_paterno` LIKE %s"
-                    " OR `alumnos`.`apellido_materno` LIKE %s"
-                    " OR `bibliotecarios`.`nombre` LIKE %s"
-                )
-                texto = f"%{filtro}%"
-                parametros = [texto] * 5
-
-            sql += " ORDER BY `prestamos`.`id`"
-            cursor.execute(sql, parametros)
+                            ON `bibliotecarios`.`id` = `prestamos`.`id_bibliotecario`
+                     ORDER BY `prestamos`.`id`"""
+            cursor.execute(sql)
             filas = cursor.fetchall()
+
+            def descifrar(valor):
+                # Con LEFT JOIN, si el alumno o bibliotecario se eliminó, llega None
+                if valor:
+                    return descifrar_dato(valor)
+                return ""
 
             for fila in filas:
                 titulo = fila.pop("titulo_libro", None)
-                fila["nombre"] = descifrar_dato(fila["nombre"])
-                fila["apellido_paterno"] = descifrar_dato(fila["apellido_paterno"])
-                fila["apellido_materno"] = descifrar_dato(fila["apellido_materno"])
-                fila["bib_nombre"] = descifrar_dato(fila["bib_nombre"])
-                fila["bib_ap_pat"] = descifrar_dato(fila["bib_ap_pat"])
-                fila["bib_ap_mat"] = descifrar_dato(fila["bib_ap_mat"])
-
                 if isinstance(titulo, bytes):
                     titulo = titulo.decode("utf-8", errors="replace")
                 fila["libro_nombre"] = titulo if titulo else "(libro eliminado)"
 
-                partes_alumno = [p for p in (nombre, ap_pat, ap_mat) if p]
+                fila["nombre"] = descifrar(fila["nombre"])
+                fila["apellido_paterno"] = descifrar(fila["apellido_paterno"])
+                fila["apellido_materno"] = descifrar(fila["apellido_materno"])
+                fila["bib_nombre"] = descifrar(fila["bib_nombre"])
+                fila["bib_ap_pat"] = descifrar(fila["bib_ap_pat"])
+                fila["bib_ap_mat"] = descifrar(fila["bib_ap_mat"])
+
+                partes_alumno = [
+                    p for p in (fila["nombre"], fila["apellido_paterno"], fila["apellido_materno"]) if p
+                ]
                 fila["alumno_nombre"] = (
                     " ".join(partes_alumno) if partes_alumno else "(alumno eliminado)"
                 )
 
-                partes_bib = [p for p in (bib_nombre, bib_ap_pat, bib_ap_mat) if p]
+                partes_bib = [
+                    p for p in (fila["bib_nombre"], fila["bib_ap_pat"], fila["bib_ap_mat"]) if p
+                ]
                 fila["bibliotecario_nombre"] = (
                     " ".join(partes_bib) if partes_bib else "(bibliotecario eliminado)"
                 )
 
+            # Buscar después de descifrar (libro, alumno o bibliotecario)
+            if filtro:
+                filtro = filtro.lower()
+                filas = [
+                    f for f in filas
+                    if filtro in str(f["libro_nombre"]).lower()
+                    or filtro in f["alumno_nombre"].lower()
+                    or filtro in f["bibliotecario_nombre"].lower()
+                ]
+
             return filas
         finally:
             cursor.close()
-
     @classmethod
     def eliminar(cls, id_prestamo):
         conexion = conexionBD.asegurar_conexion()
@@ -173,6 +169,23 @@ class Prestamos:
         finally:
             cursor.close()
 
+    @classmethod
+    def cambiar_estado(cls, id_prestamo, activo):
+        conexion = conexionBD.asegurar_conexion()
+        cursor = conexion.cursor()
+        try:
+            cursor.execute(
+                "UPDATE `prestamos` SET `activo` = %s WHERE `id` = %s",
+                (1 if activo else 0, id_prestamo),
+            )
+            conexion.commit()
+            return cursor.rowcount > 0
+        except Exception:
+            conexion.rollback()
+            raise
+        finally:
+            cursor.close()
+            
     def modificar(self, id_prestamo):
         self.validar_relaciones()
 

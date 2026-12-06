@@ -434,6 +434,68 @@ class ControlLibroView:
             except Exception as error:
                     print("No se pudo enfocar la alerta:", error)
 
+    def mostrar_confirmacion(self, mensaje, detalle=None, al_confirmar=None, texto_confirmar="Continuar"):
+        ventana_conf = ctk.CTkToplevel(self.ventana)
+        ventana_conf.title("Confirmar")
+        ventana_conf.configure(fg_color=FONDO)
+        ventana_conf.resizable(False, False)
+
+        # La centramos respecto a la ventana principal
+        ancho = 480
+        alto = 250
+        self.ventana.update_idletasks()
+        x = self.ventana.winfo_rootx() + (self.ventana.winfo_width() - ancho) // 2
+        y = self.ventana.winfo_rooty() + (self.ventana.winfo_height() - alto) // 2
+        ventana_conf.geometry(f"{ancho}x{alto}+{x}+{y}")
+        ventana_conf.transient(self.ventana)
+
+        def cerrar():
+            try:
+                ventana_conf.grab_release()
+            except Exception:
+                pass
+            ventana_conf.destroy()
+
+        def confirmar():
+            cerrar()
+            if al_confirmar:
+                al_confirmar()
+
+        # Cerrar con la X equivale a cancelar
+        ventana_conf.protocol("WM_DELETE_WINDOW", cerrar)
+
+        tarjeta = ctk.CTkFrame(
+            ventana_conf, fg_color=GRIS, border_width=1, border_color=AZUL, corner_radius=4
+        )
+        tarjeta.pack(fill="both", expand=True, padx=16, pady=16)
+
+        botones = ctk.CTkFrame(tarjeta, fg_color="transparent")
+        botones.pack(side="bottom", pady=(0, 20))
+        self.boton_blanco(botones, "Cancelar", cerrar, 130).pack(side="left", padx=10)
+        self.boton_azul(botones, texto_confirmar, confirmar, 130).pack(side="left", padx=10)
+
+        fila = ctk.CTkFrame(tarjeta, fg_color="transparent")
+        fila.pack(side="top", pady=(28, 6))
+        ctk.CTkLabel(
+            fila, text="●", font=crear_fuente("Montserrat", 18), text_color="#F59E0B"
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(
+            fila, text=mensaje, font=crear_fuente("Montserrat", 16, "bold"), text_color=TEXTO
+        ).pack(side="left")
+
+        if detalle:
+            ctk.CTkLabel(
+                tarjeta,
+                text=detalle,
+                font=crear_fuente("Montserrat", 13),
+                text_color="#555555",
+                wraplength=400,
+            ).pack(side="top", pady=(4, 0))
+
+        # Bloquea la ventana principal hasta que respondan
+        ventana_conf.lift()
+        ventana_conf.after(100, lambda: ventana_conf.grab_set())
+        
     def cerrar(self, ventana_alerta, al_cerrar=None):
         try:
             ventana_alerta.grab_release()
@@ -674,6 +736,7 @@ class ControlLibroView:
         # Barra con buscador y botones
         barra = ctk.CTkFrame(panel, fg_color="transparent")
         barra.pack(side="top", fill="x", padx=24, pady=(18, 14))
+        self.filtro_estado = "todos"
 
         self.entrada_busqueda = ctk.CTkEntry(
             barra,
@@ -687,6 +750,23 @@ class ControlLibroView:
             font=crear_fuente("Roboto Mono", 12, "bold"),
         )
         self.entrada_busqueda.pack(side="left", fill="x", expand=True, padx=(120, 16))
+
+        if clave == "prestamos":
+            self.boton_estado = ctk.CTkButton(
+                barra,
+                text="Todos",
+                width=96,
+                height=36,
+                fg_color="#FFFFFF",
+                hover_color="#E5E7EB",
+                text_color=TEXTO,
+                border_width=1,
+                border_color=BORDE_BOTON,
+                corner_radius=18,
+                font=crear_fuente("Montserrat", 12, "bold"),
+                command=lambda: self.cambiar_filtro_estado(clave),
+            )
+            self.boton_estado.pack(side="left", padx=(0, 8))
 
         self.boton_eliminar = ctk.CTkButton(
             barra,
@@ -735,7 +815,7 @@ class ControlLibroView:
             widget.destroy()
 
         texto_buscado = self.entrada_busqueda.get()
-        registros = self.controlador.obtener_registros(clave, texto_buscado)
+        registros = self.controlador.obtener_registros(clave, texto_buscado, self.filtro_estado)
 
         if not registros:
             ctk.CTkLabel(
@@ -748,6 +828,8 @@ class ControlLibroView:
 
         for registro in registros:
             fila = self.crear_fila_registro(self.lista_frame, cfg, registro)
+
+            # Botón de editar
             ctk.CTkButton(
                 fila,
                 text="✎",
@@ -759,6 +841,39 @@ class ControlLibroView:
                 font=crear_fuente("Montserrat", 18),
                 command=lambda r=registro: self.mostrar_formulario(clave, r),
             ).pack(side="right", padx=14)
+
+            # Solo los préstamos tienen botón de estado
+            if clave == "prestamos":
+                if registro.get("activo", 1):
+                    texto_estado = "Activo"
+                    color_estado = "#16A34A"
+                    color_hover = "#15803D"
+                else:
+                    texto_estado = "Inactivo"
+                    color_estado = "#6B7280"
+                    color_hover = "#4B5563"
+
+                ctk.CTkButton(
+                    fila,
+                    text=texto_estado,
+                    width=90,
+                    height=28,
+                    corner_radius=14,
+                    fg_color=color_estado,
+                    hover_color=color_hover,
+                    text_color="#FFFFFF",
+                    font=crear_fuente("Montserrat", 12, "bold"),
+                    command=lambda r=registro: self.confirmar_cambio_estado(r),
+                ).pack(side="right", padx=(0, 4))
+
+    def cambiar_filtro_estado(self, clave):
+        # Cada clic pasa al siguiente: Todos -> Activos -> Inactivos -> Todos
+        orden = ["todos", "activos", "inactivos"]
+        textos = {"todos": "Todos", "activos": "Activos", "inactivos": "Inactivos"}
+        siguiente = (orden.index(self.filtro_estado) + 1) % len(orden)
+        self.filtro_estado = orden[siguiente]
+        self.boton_estado.configure(text=textos[self.filtro_estado])
+        self.llenar_lista(clave)
 
     # PANTALLA: FORMULARIO PARA AGREGAR O EDITAR
     def mostrar_formulario(self, clave, registro=None):
@@ -836,13 +951,22 @@ class ControlLibroView:
             texto_boton = "Agregar"
 
         self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
-        self.boton_azul(botones, texto_boton, lambda: self.guardar(clave, entradas, registro, editar, botones)).pack(side="left", padx=10)
+        self.boton_azul(botones, texto_boton, lambda: self.guardar(clave, entradas, registro, editar)).pack(side="left", padx=10)
 
-    def guardar(self, clave, entradas, registro, editar, botones):
+    def guardar(self, clave, entradas, registro, editar):
         valores = {}
         for columna in entradas:
-                valores[columna] = entradas[columna].get()
-        self.controlador.guardar_registro(clave, valores, registro)
+            valores[columna] = entradas[columna].get()
+
+        if editar:
+            self.mostrar_confirmacion(
+                "¿Guardar los cambios?",
+                "Se actualizará el registro seleccionado.",
+                lambda: self.controlador.guardar_registro(clave, valores, registro),
+                "Actualizar",
+            )
+        else:
+            self.controlador.guardar_registro(clave, valores, registro)
 
     # PANTALLA: ELIMINAR REGISTROS
     def mostrar_eliminar(self, clave):
@@ -857,11 +981,13 @@ class ControlLibroView:
         lista.pack(side="top", fill="both", expand=True, padx=16, pady=(16, 0))
 
         # Guardamos la casilla de cada registro usando su id
+        # Guardamos la casilla de cada registro usando su llave (id o ISBN)
+        llave = cfg["llave"]
         casillas = {}
         for registro in self.controlador.obtener_registros(clave):
             fila = self.crear_fila_registro(lista, cfg, registro)
             valor = ctk.IntVar(value=0)
-            casillas[registro["id"]] = valor
+            casillas[registro[llave]] = valor
             ctk.CTkCheckBox(
                 fila,
                 text="",
@@ -881,17 +1007,46 @@ class ControlLibroView:
                 text_color="#555555",
             ).pack(pady=30)
 
-    def eliminar(self, clave, casillas, botones, eliminar):
-        # Juntamos los ids de las casillas que están marcadas
+        self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
+        self.boton_azul(botones, "Eliminar", lambda: self.eliminar(clave, casillas)).pack(side="left", padx=10)
+
+    def eliminar(self, clave, casillas):
         ids_marcados = []
         for id_registro in casillas:
             if casillas[id_registro].get() == 1:
                 ids_marcados.append(id_registro)
-                self.controlador.eliminar_registros(clave, ids_marcados)
 
-                self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
-                self.boton_azul(botones, "Eliminar", lambda: self.eliminar(clave, casillas, botones, eliminar)).pack(side="left", padx=10)
+        # Sin selección: el controlador muestra el aviso correspondiente
+        if not ids_marcados:
+            self.controlador.eliminar_registros(clave, ids_marcados)
+            return
 
+        if len(ids_marcados) == 1:
+            mensaje = "¿Eliminar 1 registro?"
+        else:
+            mensaje = f"¿Eliminar {len(ids_marcados)} registros?"
+
+        self.mostrar_confirmacion(
+            mensaje,
+            "Esta acción no se puede deshacer.",
+            lambda: self.controlador.eliminar_registros(clave, ids_marcados),
+            "Eliminar",
+        )
+
+    def confirmar_cambio_estado(self, registro):
+        if registro.get("activo", 1):
+            mensaje = "¿Marcar el préstamo como inactivo?"
+            detalle = "Se considerará que el préstamo ya fue cerrado."
+        else:
+            mensaje = "¿Marcar el préstamo como activo?"
+            detalle = "Se considerará que el préstamo sigue vigente."
+
+        self.mostrar_confirmacion(
+            mensaje,
+            detalle,
+            lambda: self.controlador.cambiar_estado_prestamo(registro),
+            "Confirmar",
+        )
     # PANTALLA: TUTORIAL
     def mostrar_tutorial(self):
         usuario = None

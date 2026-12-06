@@ -1,6 +1,4 @@
 import conexionBD
-
-
 class Libros:
     def __init__(self, titulo="", autor="", anio_publicacion=2000, isbn=0):
         self._titulo = titulo
@@ -91,7 +89,6 @@ class Libros:
             sql += " ORDER BY `ISBN`"
             cursor.execute(sql, parametros)
             resultado = cursor.fetchall()
-            print(resultado)
             return resultado
         finally:
             cursor.close()

@@ -1,14 +1,11 @@
 # Modelo de Bibliotecarios: guarda y consulta los bibliotecarios en la base de datos
 import conexionBD
-from seguridad import (
+from Security.seguridad import (
     cifrar_dato,
     descifrar_dato,
     encriptar_contrasena,
     verificar_contrasena
 )
-
-import conexionBD
-
 
 class Bibliotecarios:
     def __init__(
@@ -110,9 +107,8 @@ class Bibliotecarios:
 
             filas = cursor.fetchall()
 
-            for fila in filas:
+            for fila in filas:                
                 nombre_original = descifrar_dato(fila["nombre"])
-
                 if nombre_original == nombre:
                     if verificar_contrasena(
                         contrasena,

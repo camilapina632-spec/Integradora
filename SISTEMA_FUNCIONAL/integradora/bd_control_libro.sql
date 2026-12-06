@@ -1,0 +1,158 @@
+-- phpMyAdmin SQL Dump
+-- version 5.2.3
+-- https://www.phpmyadmin.net/
+--
+-- Servidor: 127.0.0.1
+-- Tiempo de generación: 06-12-2026 a las 19:02:03
+-- Versión del servidor: 10.11.16-MariaDB
+-- Versión de PHP: 8.5.12
+
+SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+START TRANSACTION;
+SET time_zone = "+00:00";
+
+
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
+/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
+/*!40101 SET NAMES utf8mb4 */;
+
+--
+-- Base de datos: `bd_control_libro`
+--
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `alumnos`
+--
+
+CREATE TABLE `alumnos` (
+  `id` int(11) NOT NULL,
+  `nombre` tinytext NOT NULL,
+  `apellido_paterno` tinytext NOT NULL,
+  `apellido_materno` tinytext DEFAULT NULL,
+  `grado` int(2) DEFAULT NULL,
+  `grupo` tinytext DEFAULT NULL,
+  `turno` enum('MATUTINO','VESPERTINO') DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `bibliotecarios`
+--
+
+CREATE TABLE `bibliotecarios` (
+  `id` int(11) NOT NULL,
+  `nombre` tinytext NOT NULL,
+  `apellido_paterno` tinytext NOT NULL,
+  `apellido_materno` tinytext NOT NULL,
+  `turno` enum('MATUTINO','VESPERTINO') DEFAULT NULL,
+  `contraseña` varchar(60) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Volcado de datos para la tabla `bibliotecarios`
+--
+
+INSERT INTO `bibliotecarios` (`id`, `nombre`, `apellido_paterno`, `apellido_materno`, `turno`, `contraseña`) VALUES
+(1, 'gAAAAABrFZc4S9JHKFTc_GbY2Ahs8LYINUnDiP0ke2-5CiujNNWZmttfmtIh4YD5FlGLUTJrPW443tNHS65yxlo7A48vfULoPQ==', 'gAAAAABrFZc4Tw13lSdQn5XX5PLaWaRP16Z5-gaCG0WFdt-phbkCBsoUWsBp0PY3bW78c_zBZ9WHnBJUnvNUg931B_YW7q0-TA==', '', 'MATUTINO', '$2b$12$BDawhuE4COJl9l1by2FgLun5J4vUolihX6sSU8m46LH071swW.VY6');
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `libros`
+--
+
+CREATE TABLE `libros` (
+  `ISBN` int(13) NOT NULL,
+  `titulo` varchar(100) NOT NULL,
+  `autor` tinytext NOT NULL,
+  `anio_publicacion` year(4) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `prestamos`
+--
+
+CREATE TABLE `prestamos` (
+  `Id` int(11) NOT NULL,
+  `alumno` int(11) NOT NULL,
+  `libro` int(11) NOT NULL,
+  `fecha_prestamo` datetime(6) NOT NULL,
+  `fecha_retorno` date DEFAULT NULL,
+  `id_bibliotecario` int(11) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Índices para tablas volcadas
+--
+
+--
+-- Indices de la tabla `alumnos`
+--
+ALTER TABLE `alumnos`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indices de la tabla `bibliotecarios`
+--
+ALTER TABLE `bibliotecarios`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indices de la tabla `libros`
+--
+ALTER TABLE `libros`
+  ADD PRIMARY KEY (`ISBN`);
+
+--
+-- Indices de la tabla `prestamos`
+--
+ALTER TABLE `prestamos`
+  ADD PRIMARY KEY (`Id`),
+  ADD KEY `fk_prestamos_alumno` (`alumno`),
+  ADD KEY `fk_prestamos_libro` (`libro`),
+  ADD KEY `fk_prestamos_bibliotecario` (`id_bibliotecario`);
+
+--
+-- AUTO_INCREMENT de las tablas volcadas
+--
+
+--
+-- AUTO_INCREMENT de la tabla `alumnos`
+--
+ALTER TABLE `alumnos`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT de la tabla `bibliotecarios`
+--
+ALTER TABLE `bibliotecarios`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT de la tabla `prestamos`
+--
+ALTER TABLE `prestamos`
+  MODIFY `Id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- Restricciones para tablas volcadas
+--
+
+--
+-- Filtros para la tabla `prestamos`
+--
+ALTER TABLE `prestamos`
+  ADD CONSTRAINT `fk_prestamos_alumno` FOREIGN KEY (`alumno`) REFERENCES `alumnos` (`id`),
+  ADD CONSTRAINT `fk_prestamos_bibliotecario` FOREIGN KEY (`id_bibliotecario`) REFERENCES `bibliotecarios` (`id`),
+  ADD CONSTRAINT `fk_prestamos_libro` FOREIGN KEY (`libro`) REFERENCES `libros` (`ISBN`);
+COMMIT;
+
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
+/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;

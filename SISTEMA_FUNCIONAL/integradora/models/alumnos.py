@@ -1,5 +1,5 @@
 import conexionBD
-from seguridad import cifrar_dato, descifrar_dato
+from Security.seguridad import cifrar_dato, descifrar_dato
 
 class Alumnos:
     def __init__(
