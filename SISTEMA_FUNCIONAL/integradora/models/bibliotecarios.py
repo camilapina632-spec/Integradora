@@ -1,6 +1,11 @@
 # Modelo de Bibliotecarios: guarda y consulta los bibliotecarios en la base de datos
 import conexionBD
-
+from seguridad import (
+    cifrar_dato,
+    descifrar_dato,
+    encriptar_contrasena,
+    verificar_contrasena
+)
 
 import conexionBD
 
@@ -83,7 +88,8 @@ class Bibliotecarios:
                 sql = """INSERT INTO `bibliotecarios`
                          (`nombre`, `apellido_paterno`, `apellido_materno`, `turno`, `contraseña`)
                          VALUES (%s, %s, %s, %s, %s)"""
-                datos = ("Usuario1", "Admin", "", "MATUTINO", 1234)
+                datos = (cifrar_dato("Usuario1"),cifrar_dato("Admin"),"","MATUTINO",encriptar_contrasena("1234")
+)
                 cursor.execute(sql, datos)
                 conexion.commit()
         except Exception:
@@ -92,18 +98,43 @@ class Bibliotecarios:
         finally:
             cursor.close()
 
+
     @classmethod
     def verificar_acceso(cls, nombre, contrasena):
         cursor = conexionBD.obtener_cursor(dictionary=True)
+
         try:
-            sql = """SELECT `id`, `nombre`, `apellido_paterno`, `apellido_materno`, `turno`, `contraseña`
-                     FROM `bibliotecarios`
-                     WHERE `nombre` = %s AND `contraseña` = %s
-                     LIMIT 1"""
-            cursor.execute(sql, (nombre, contrasena))
-            return cursor.fetchone()
+            cursor.execute(
+                "SELECT * FROM `bibliotecarios`"
+            )
+
+            filas = cursor.fetchall()
+
+            for fila in filas:
+                nombre_original = descifrar_dato(fila["nombre"])
+
+                if nombre_original == nombre:
+                    if verificar_contrasena(
+                        contrasena,
+                        fila["contraseña"]
+                    ):
+                        fila["nombre"] = nombre_original
+                        fila["apellido_paterno"] = descifrar_dato(
+                            fila["apellido_paterno"]
+                        )
+                        fila["apellido_materno"] = descifrar_dato(
+                            fila["apellido_materno"]
+                        )
+
+                        fila.pop("contraseña", None)
+
+                        return fila
+
+            return None
+
         finally:
             cursor.close()
+
 
     def insertar(self):
         conexion = conexionBD.asegurar_conexion()
@@ -113,11 +144,11 @@ class Bibliotecarios:
                      (`nombre`, `apellido_paterno`, `apellido_materno`, `turno`, `contraseña`)
                      VALUES (%s, %s, %s, %s, %s)"""
             datos = (
-                self.nombre,
-                self.apellido_paterno,
-                self.apellido_materno,
+                cifrar_dato(self.nombre),
+                cifrar_dato(self.apellido_paterno),
+                cifrar_dato(self.apellido_materno),
                 self.turno,
-                self.contrasena,
+                encriptar_contrasena(str(self.contrasena)),
             )
             cursor.execute(sql, datos)
             conexion.commit()
@@ -131,21 +162,39 @@ class Bibliotecarios:
     @classmethod
     def consultar(cls, filtro=""):
         cursor = conexionBD.obtener_cursor(dictionary=True)
+
         try:
-            sql = "SELECT * FROM `bibliotecarios`"
-            parametros = []
+            cursor.execute(
+                "SELECT * FROM `bibliotecarios` ORDER BY `id`"
+            )
+
+            registros = cursor.fetchall()
+
+            for registro in registros:
+                registro["nombre"] = descifrar_dato(registro["nombre"])
+                registro["apellido_paterno"] = descifrar_dato(
+                    registro["apellido_paterno"]
+                )
+                registro["apellido_materno"] = descifrar_dato(
+                    registro["apellido_materno"]
+                )
+
+                # Nunca devolver el hash a la interfaz
+                registro.pop("contraseña", None)
 
             if filtro:
-                sql += (
-                    " WHERE `nombre` LIKE %s OR `apellido_paterno` LIKE %s"
-                    " OR `apellido_materno` LIKE %s OR `turno` LIKE %s"
-                )
-                texto = f"%{filtro}%"
-                parametros = [texto, texto, texto, texto]
+                filtro = filtro.lower()
 
-            sql += " ORDER BY `id`"
-            cursor.execute(sql, parametros)
-            return cursor.fetchall()
+                registros = [
+                    r for r in registros
+                    if filtro in str(r["nombre"]).lower()
+                    or filtro in str(r["apellido_paterno"]).lower()
+                    or filtro in str(r["apellido_materno"]).lower()
+                    or filtro in str(r["turno"]).lower()
+                ]
+
+            return registros
+
         finally:
             cursor.close()
 
@@ -178,6 +227,11 @@ class Bibliotecarios:
     def modificar(self, id_bibliotecario):
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
+        # Comprobar si la contraseña ya tiene un hash bcrypt
+        hash_contrasena = str(self.contrasena)
+
+        if not hash_contrasena.startswith("$2"):
+            hash_contrasena = encriptar_contrasena(hash_contrasena)
         try:
             sql = """UPDATE `bibliotecarios` SET
                      `nombre` = %s,
@@ -187,11 +241,11 @@ class Bibliotecarios:
                      `contraseña` = %s
                      WHERE `id` = %s"""
             datos = (
-                self.nombre,
-                self.apellido_paterno,
-                self.apellido_materno,
+                cifrar_dato(self.nombre),
+                cifrar_dato(self.apellido_paterno),
+                cifrar_dato(self.apellido_materno),
                 self.turno,
-                self.contrasena,
+                hash_contrasena,
                 id_bibliotecario,
             )
             cursor.execute(sql, datos)

@@ -1,5 +1,5 @@
 import conexionBD
-
+from seguridad import cifrar_dato, descifrar_dato
 
 class Alumnos:
     def __init__(
@@ -83,9 +83,9 @@ class Alumnos:
                      (`nombre`, `apellido_paterno`, `apellido_materno`, `grado`, `grupo`, `turno`)
                      VALUES (%s, %s, %s, %s, %s, %s)"""
             datos = (
-                self.nombre,
-                self.apellido_paterno,
-                self.apellido_materno,
+                cifrar_dato(self.nombre),
+                cifrar_dato(self.apellido_paterno),
+                cifrar_dato(self.apellido_materno),
                 self.grado,
                 self.grupo,
                 self.turno,
@@ -102,21 +102,37 @@ class Alumnos:
     @classmethod
     def consultar(cls, filtro=""):
         cursor = conexionBD.obtener_cursor(dictionary=True)
+
         try:
-            sql = "SELECT * FROM `alumnos`"
-            parametros = []
+            sql = "SELECT * FROM `alumnos` ORDER BY `id`"
+            cursor.execute(sql)
+            registros = cursor.fetchall()
 
-            if filtro:
-                sql += (
-                    " WHERE `nombre` LIKE %s OR `apellido_paterno` LIKE %s"
-                    " OR `apellido_materno` LIKE %s OR `grupo` LIKE %s OR `turno` LIKE %s"
+            # Recuperar los datos originales
+            for registro in registros:
+                registro["nombre"] = descifrar_dato(registro["nombre"])
+                registro["apellido_paterno"] = descifrar_dato(
+                    registro["apellido_paterno"]
                 )
-                texto = f"%{filtro}%"
-                parametros = [texto, texto, texto, texto, texto]
+                registro["apellido_materno"] = descifrar_dato(
+                    registro["apellido_materno"]
+                )
 
-            sql += " ORDER BY `id`"
-            cursor.execute(sql, parametros)
-            return cursor.fetchall()
+            # Buscar después de descifrar
+            if filtro:
+                filtro = filtro.lower()
+
+                registros = [
+                    r for r in registros
+                    if filtro in str(r["nombre"]).lower()
+                    or filtro in str(r["apellido_paterno"]).lower()
+                    or filtro in str(r["apellido_materno"]).lower()
+                    or filtro in str(r["grupo"]).lower()
+                    or filtro in str(r["turno"]).lower()
+                ]
+
+            return registros
+
         finally:
             cursor.close()
 
@@ -155,9 +171,9 @@ class Alumnos:
                      `turno` = %s
                      WHERE `id` = %s"""
             datos = (
-                self.nombre,
-                self.apellido_paterno,
-                self.apellido_materno,
+                cifrar_dato(self.nombre),
+                cifrar_dato(self.apellido_paterno),
+                cifrar_dato(self.apellido_materno),
                 self.grado,
                 self.grupo,
                 self.turno,
