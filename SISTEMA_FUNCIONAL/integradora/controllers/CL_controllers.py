@@ -224,7 +224,7 @@ class ControlLibroController:
             self.vista.ventana.after(100, lambda: self.vista.mostrar_alerta(
                 False,
                 mensaje="No se pudo conectar a la base de datos",
-                detalle=f"Revisa la conexión con 'bd_controllibro' en MySQL. Detalle: {err}",
+                detalle=f"Revisa la conexión con 'bd_control_libro' en MySQL. Detalle: {err}",
             ))
 
     def iniciar_sesion(self, usuario, contrasena):

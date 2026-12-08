@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1
--- Tiempo de generación: 07-12-2026 a las 15:29:28
+-- Tiempo de generación: 08-12-2026 a las 15:00:32
 -- Versión del servidor: 10.11.16-MariaDB
 -- Versión de PHP: 8.5.12
 
@@ -74,7 +74,7 @@ INSERT INTO `bibliotecarios` (`id`, `nombre`, `apellido_paterno`, `apellido_mate
 --
 
 CREATE TABLE `libros` (
-  `ISBN` int(13) NOT NULL,
+  `ISBN` bigint(20) NOT NULL,
   `titulo` varchar(100) NOT NULL,
   `autor` tinytext NOT NULL,
   `anio_publicacion` year(4) DEFAULT NULL
@@ -85,6 +85,7 @@ CREATE TABLE `libros` (
 --
 
 INSERT INTO `libros` (`ISBN`, `titulo`, `autor`, `anio_publicacion`) VALUES
+(1234567891, 'Ola', 'Camila', '1987'),
 (2147483647, 'Cien años de soledad', 'Gabriel Maciaz', '1967');
 
 -- --------------------------------------------------------
@@ -96,7 +97,7 @@ INSERT INTO `libros` (`ISBN`, `titulo`, `autor`, `anio_publicacion`) VALUES
 CREATE TABLE `prestamos` (
   `Id` int(11) NOT NULL,
   `alumno` int(11) NOT NULL,
-  `libro` int(13) NOT NULL,
+  `libro` bigint(20) NOT NULL,
   `fecha_prestamo` datetime(6) NOT NULL,
   `fecha_retorno` date DEFAULT NULL,
   `id_bibliotecario` int(11) NOT NULL,
@@ -108,7 +109,7 @@ CREATE TABLE `prestamos` (
 --
 
 INSERT INTO `prestamos` (`Id`, `alumno`, `libro`, `fecha_prestamo`, `fecha_retorno`, `id_bibliotecario`, `activo`) VALUES
-(3, 2, 2147483647, '2026-12-06 00:00:00.000000', '2027-12-18', 1, 1);
+(3, 2, 2147483647, '2026-12-06 00:00:00.000000', '2027-12-18', 1, 0);
 
 --
 -- Índices para tablas volcadas
@@ -138,8 +139,8 @@ ALTER TABLE `libros`
 ALTER TABLE `prestamos`
   ADD PRIMARY KEY (`Id`),
   ADD KEY `fk_prestamos_alumno` (`alumno`),
-  ADD KEY `fk_prestamos_libro` (`libro`),
-  ADD KEY `fk_prestamos_bibliotecario` (`id_bibliotecario`);
+  ADD KEY `fk_prestamos_bibliotecario` (`id_bibliotecario`),
+  ADD KEY `fk_prestamos_libro` (`libro`);
 
 --
 -- AUTO_INCREMENT de las tablas volcadas
