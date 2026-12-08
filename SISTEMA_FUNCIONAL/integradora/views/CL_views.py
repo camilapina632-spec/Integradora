@@ -944,7 +944,16 @@ class ControlLibroView:
                     entrada.insert(0, "MATUTINO")
 
             entradas[columna] = entrada
-            
+
+            # Menú desplegable directamente en el campo ISBN de préstamos
+            if clave == "prestamos" and columna == "libro":
+                self._activar_desplegable_libro(entrada)
+
+            # Menú desplegable directamente en el campo ID de alumno de préstamos
+            if clave == "prestamos" and columna == "alumno":
+                self._activar_desplegable_alumno(entrada)
+
+
         if editar:
             texto_boton = "Actualizar"
         else:
@@ -952,6 +961,146 @@ class ControlLibroView:
 
         self.boton_blanco(botones, "Cancelar", lambda: self.mostrar_lista(clave)).pack(side="left", padx=10)
         self.boton_azul(botones, texto_boton, lambda: self.guardar(clave, entradas, registro, editar)).pack(side="left", padx=10)
+
+    def _activar_desplegable_libro(self, entrada_isbn):
+        libros_cache = self.controlador.obtener_registros("libros", "")
+        estado = {
+            "popup": None,
+            "marco": None,
+            "job": None,
+            "binding_global": None,
+        }
+
+        def cancelar_job():
+            if estado["job"] is not None:
+                try:
+                    self.ventana.after_cancel(estado["job"])
+                except Exception:
+                    pass
+                estado["job"] = None
+
+        def ocultar_popup():
+            cancelar_job()
+            popup = estado["popup"]
+            if popup is not None and popup.winfo_exists():
+                popup.withdraw()
+
+        def seleccionar_libro(libro):
+            entrada_isbn.delete(0, "end")
+            entrada_isbn.insert(0, str(libro["ISBN"]))
+            ocultar_popup()
+
+        def asegurar_popup():
+            popup = estado["popup"]
+            if popup is not None and popup.winfo_exists():
+                return popup, estado["marco"]
+
+            popup = ctk.CTkToplevel(self.ventana)
+            popup.overrideredirect(True)
+            popup.configure(fg_color=AZUL)
+            popup.transient(self.ventana)
+            popup.withdraw()
+
+            marco = ctk.CTkScrollableFrame(
+                popup,
+                fg_color="#FFFFFF",
+                corner_radius=4,
+            )
+            marco.pack(fill="both", expand=True, padx=1, pady=1)
+
+            estado["popup"] = popup
+            estado["marco"] = marco
+            return popup, marco
+
+        def filtrar_libros(texto):
+            t = texto.strip().lower()
+            if not t:
+                return libros_cache[:8]
+            return [
+                lib for lib in libros_cache
+                if t in str(lib.get("titulo", "")).lower()
+                or t in str(lib.get("autor", "")).lower()
+                or t in str(lib.get("ISBN", "")).lower()
+                or t in str(lib.get("anio_publicacion", "")).lower()
+            ][:8]
+
+        def renderizar_menu():
+            estado["job"] = None
+            if not entrada_isbn.winfo_exists():
+                return
+
+            coincidencias = filtrar_libros(entrada_isbn.get())
+            if not coincidencias:
+                ocultar_popup()
+                return
+
+            self.ventana.update_idletasks()
+            popup, marco = asegurar_popup()
+
+            for widget in marco.winfo_children():
+                widget.destroy()
+
+            for libro in coincidencias:
+                texto = f"{libro['titulo']} · {libro['autor']} ({libro['ISBN']})"
+                ctk.CTkButton(
+                    marco,
+                    text=texto,
+                    anchor="w",
+                    height=30,
+                    fg_color="#F9FAFB",
+                    hover_color=LILA,
+                    text_color=TEXTO,
+                    corner_radius=4,
+                    font=crear_fuente("Montserrat", 12),
+                    command=lambda l=libro: seleccionar_libro(l),
+                ).pack(fill="x", padx=2, pady=1)
+
+            ancho = entrada_isbn.winfo_width() or 460
+            alto = min(len(coincidencias) * 34 + 10, 210)
+            x = entrada_isbn.winfo_rootx()
+            y = entrada_isbn.winfo_rooty() + entrada_isbn.winfo_height() + 2
+
+            popup.geometry(f"{ancho}x{alto}+{x}+{y}")
+            popup.deiconify()
+            popup.lift()
+
+        def programar_render(_evento=None):
+            cancelar_job()
+            estado["job"] = self.ventana.after(100, renderizar_menu)
+
+        def clic_fuera(evento):
+            popup = estado["popup"]
+            if popup is None or not popup.winfo_exists() or not popup.winfo_viewable():
+                return
+
+            widget = evento.widget
+            if widget is entrada_isbn._entry or widget is entrada_isbn:
+                return
+
+            px, py = popup.winfo_rootx(), popup.winfo_rooty()
+            pw, ph = popup.winfo_width(), popup.winfo_height()
+            if not (px <= evento.x_root <= px + pw and py <= evento.y_root <= py + ph):
+                ocultar_popup()
+
+        def destruir_todo(_evento=None):
+            cancelar_job()
+            if estado["binding_global"] is not None:
+                try:
+                    self.ventana.unbind_all("<Button-1>", estado["binding_global"])
+                except Exception:
+                    pass
+                estado["binding_global"] = None
+            popup = estado["popup"]
+            estado["popup"] = None
+            estado["marco"] = None
+            if popup is not None and popup.winfo_exists():
+                popup.destroy()
+
+        estado["binding_global"] = self.ventana.bind_all("<Button-1>", clic_fuera, add="+")
+        entrada_isbn.bind("<FocusIn>", programar_render, add="+")
+        entrada_isbn.bind("<KeyRelease>", programar_render, add="+")
+        entrada_isbn.bind("<Escape>", lambda _e: ocultar_popup(), add="+")
+        self.contenedor_vista.bind("<Destroy>", destruir_todo, add="+")
 
     def guardar(self, clave, entradas, registro, editar):
         valores = {}
@@ -967,6 +1116,163 @@ class ControlLibroView:
             )
         else:
             self.controlador.guardar_registro(clave, valores, registro)
+
+    def _activar_desplegable_alumno(self, entrada_alumno):
+        alumnos_cache = self.controlador.obtener_registros("alumnos", "")
+        estado = {
+            "popup": None,
+            "marco": None,
+            "job": None,
+            "binding_global": None,
+        }
+
+        def cancelar_job():
+            if estado["job"] is not None:
+                try:
+                    self.ventana.after_cancel(estado["job"])
+                except Exception:
+                    pass
+                estado["job"] = None
+
+        def ocultar_popup():
+            cancelar_job()
+            popup = estado["popup"]
+            if popup is not None and popup.winfo_exists():
+                popup.withdraw()
+
+        def seleccionar_alumno(alumno):
+            entrada_alumno.delete(0, "end")
+            entrada_alumno.insert(0, str(alumno["id"]))
+            ocultar_popup()
+
+        def asegurar_popup():
+            popup = estado["popup"]
+            if popup is not None and popup.winfo_exists():
+                return popup, estado["marco"]
+
+            popup = ctk.CTkToplevel(self.ventana)
+            popup.overrideredirect(True)
+            popup.configure(fg_color=AZUL)
+            popup.transient(self.ventana)
+            popup.withdraw()
+
+            marco = ctk.CTkScrollableFrame(
+                popup,
+                fg_color="#FFFFFF",
+                corner_radius=4,
+            )
+            marco.pack(fill="both", expand=True, padx=1, pady=1)
+
+            estado["popup"] = popup
+            estado["marco"] = marco
+            return popup, marco
+
+        def nombre_alumno(alu):
+            partes = [
+                str(alu.get("nombre", "")).strip(),
+                str(alu.get("apellido_paterno", "")).strip(),
+                str(alu.get("apellido_materno", "")).strip(),
+            ]
+            return " ".join(p for p in partes if p)
+
+        def filtrar_alumnos(texto):
+            t = texto.strip().lower()
+            if not t:
+                return alumnos_cache[:8]
+            return [
+                alu for alu in alumnos_cache
+                if t in nombre_alumno(alu).lower()
+                or t in str(alu.get("id", "")).lower()
+                or t in str(alu.get("grado", "")).lower()
+                or t in str(alu.get("grupo", "")).lower()
+                or t in str(alu.get("turno", "")).lower()
+            ][:8]
+
+        def renderizar_menu():
+            estado["job"] = None
+            if not entrada_alumno.winfo_exists():
+                return
+
+            coincidencias = filtrar_alumnos(entrada_alumno.get())
+            if not coincidencias:
+                ocultar_popup()
+                return
+
+            self.ventana.update_idletasks()
+            popup, marco = asegurar_popup()
+
+            for widget in marco.winfo_children():
+                widget.destroy()
+
+            for alu in coincidencias:
+                nombre = nombre_alumno(alu)
+                grado = alu.get("grado", "")
+                grupo = alu.get("grupo", "")
+                turno = alu.get("turno", "")
+                detalle_grupo = f"{grado}°{grupo}" if grado or grupo else ""
+                extra = " · ".join(p for p in (detalle_grupo, turno) if p)
+                texto = f"{nombre} (ID: {alu['id']})" + (f" · {extra}" if extra else "")
+
+                ctk.CTkButton(
+                    marco,
+                    text=texto,
+                    anchor="w",
+                    height=30,
+                    fg_color="#F9FAFB",
+                    hover_color=LILA,
+                    text_color=TEXTO,
+                    corner_radius=4,
+                    font=crear_fuente("Montserrat", 12),
+                    command=lambda a=alu: seleccionar_alumno(a),
+                ).pack(fill="x", padx=2, pady=1)
+
+            ancho = entrada_alumno.winfo_width() or 460
+            alto = min(len(coincidencias) * 34 + 10, 210)
+            x = entrada_alumno.winfo_rootx()
+            y = entrada_alumno.winfo_rooty() + entrada_alumno.winfo_height() + 2
+
+            popup.geometry(f"{ancho}x{alto}+{x}+{y}")
+            popup.deiconify()
+            popup.lift()
+
+        def programar_render(_evento=None):
+            cancelar_job()
+            estado["job"] = self.ventana.after(100, renderizar_menu)
+
+        def clic_fuera(evento):
+            popup = estado["popup"]
+            if popup is None or not popup.winfo_exists() or not popup.winfo_viewable():
+                return
+
+            widget = evento.widget
+            if widget is entrada_alumno._entry or widget is entrada_alumno:
+                return
+
+            px, py = popup.winfo_rootx(), popup.winfo_rooty()
+            pw, ph = popup.winfo_width(), popup.winfo_height()
+            if not (px <= evento.x_root <= px + pw and py <= evento.y_root <= py + ph):
+                ocultar_popup()
+
+        def destruir_todo(_evento=None):
+            cancelar_job()
+            if estado["binding_global"] is not None:
+                try:
+                    self.ventana.unbind_all("<Button-1>", estado["binding_global"])
+                except Exception:
+                    pass
+                estado["binding_global"] = None
+            popup = estado["popup"]
+            estado["popup"] = None
+            estado["marco"] = None
+            if popup is not None and popup.winfo_exists():
+                popup.destroy()
+
+        estado["binding_global"] = self.ventana.bind_all("<Button-1>", clic_fuera, add="+")
+        entrada_alumno.bind("<FocusIn>", programar_render, add="+")
+        entrada_alumno.bind("<KeyRelease>", programar_render, add="+")
+        entrada_alumno.bind("<Escape>", lambda _e: ocultar_popup(), add="+")
+        self.contenedor_vista.bind("<Destroy>", destruir_todo, add="+")
+
 
     # PANTALLA: ELIMINAR REGISTROS
     def mostrar_eliminar(self, clave):

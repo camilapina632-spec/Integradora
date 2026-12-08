@@ -54,7 +54,7 @@ class Prestamos:
     def id_bibliotecario(self, valor):
         self._id_bibliotecario = valor
 
-    def validar_relaciones(self):
+    def validar_relaciones(self, id_prestamo=None):
         if not Alumnos.existe(self.alumno):
             raise ValueError(f"No existe ningún alumno con ID {self.alumno}.")
         if not Libros.existe(self.libro):
@@ -63,11 +63,14 @@ class Prestamos:
             raise ValueError(
                 f"No existe ningún bibliotecario con ID {self.id_bibliotecario}."
             )
+        if self.libro_prestado_activo(self.libro, excluir_id_prestamo=id_prestamo):
+            raise ValueError(
+                f"El libro con ISBN {self.libro} ya cuenta con un préstamo activo."
+            )
 
 
     def insertar(self):
         self.validar_relaciones()
-
         conexion = conexionBD.asegurar_conexion()
         cursor = conexion.cursor()
         try:
@@ -87,6 +90,7 @@ class Prestamos:
 
     @classmethod
     def consultar(cls, filtro=""):
+        
         cursor = conexionBD.obtener_cursor(dictionary=True)
         try:
             sql = """SELECT `prestamos`.*,
@@ -213,5 +217,27 @@ class Prestamos:
         except Exception:
             conexion.rollback()
             raise
+        finally:
+            cursor.close()
+
+    @classmethod
+    def libro_prestado_activo(cls, isbn, excluir_id_prestamo=None):
+        cursor = conexionBD.obtener_cursor()
+        try:
+            if excluir_id_prestamo is not None:
+                cursor.execute(
+                    """SELECT 1 FROM `prestamos`
+                       WHERE `libro` = %s AND `activo` = 1 AND `id` != %s
+                       LIMIT 1""",
+                    (isbn, excluir_id_prestamo),
+                )
+            else:
+                cursor.execute(
+                    """SELECT 1 FROM `prestamos`
+                       WHERE `libro` = %s AND `activo` = 1
+                       LIMIT 1""",
+                    (isbn,),
+                )
+            return cursor.fetchone() is not None
         finally:
             cursor.close()

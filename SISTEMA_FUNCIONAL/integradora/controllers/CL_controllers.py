@@ -75,7 +75,8 @@ PATRONES = {
         re.compile(rf"[{LETRAS}][{LETRAS} .,'\-]*"),
         "solo puede contener letras, espacios, puntos, comas, apóstrofos y guiones.",
     ),
-    "anio_publicacion": (re.compile(r"1[5-9]\d{2}|20\d{2}"), "debe ser un año válido (Ej. 1967)."),
+        "anio_publicacion": (re.compile(r"(?:0\d{3}|[12]\d{3})"),"debe ser un año válido de 4 dígitos (Ej. 1869 o 1967).",),
+
 
     # Préstamos
     "libro": (PAT_ISBN, "debe ser un ISBN de 10 o 13 dígitos."),
